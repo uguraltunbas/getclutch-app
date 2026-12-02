@@ -78,15 +78,50 @@ export function readInputs(argv = process.argv.slice(2), env = process.env) {
   };
 }
 
-/** The bot: one video with its caption, or a line. Never logs the token. */
-export function telegram(token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID, fetchImpl = fetch) {
+/**
+ * Why a request never got an answer: Node's fetch says only "fetch failed"
+ * and keeps the reason (ECONNRESET, ETIMEDOUT, a DNS miss) in `cause`.
+ */
+export const netWhy = (e) => {
+  const c = e?.cause;
+  const why = c ? [c.code, c.message].filter(Boolean).join(" ") : "";
+  return why && !String(e.message).includes(why) ? `${e.message}: ${why}` : String(e?.message ?? e);
+};
+
+/** The waits before each new try when Telegram can't be reached or answers 5xx/429. */
+export const TG_RETRY_MS = [15e3, 60e3];
+
+/**
+ * The bot: one video with its caption, or a line. Never logs the token.
+ * A request that never reached Telegram, or that Telegram answered with 429
+ * or 5xx, is tried again (TG_RETRY_MS) — a runner whose route to
+ * api.telegram.org drops for a while (2026-12-02) no longer loses the reel.
+ * An answer Telegram gave on purpose (a 4xx such as a bad caption) is final.
+ */
+export function telegram(token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID, fetchImpl = fetch, { waits = TG_RETRY_MS, wait = sleep } = {}) {
   token = String(token ?? "").trim(); chat = String(chat ?? "").trim();
   if (!/^\d{6,}:[A-Za-z0-9_-]{30,}$/.test(token) || !/^-?\d{3,}$/.test(chat)) return null;
-  async function call(method, body) {
-    const r = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", body });
+  const clean = (s) => String(s).replaceAll(token, "<token>").slice(0, 200);
+  async function once(method, body) {
+    let r;
+    try {
+      r = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", body });
+    } catch (e) {
+      throw Object.assign(new Error(`telegram ${method}: ${clean(netWhy(e))}`), { again: true });
+    }
     const j = await r.json().catch(() => ({}));
-    if (!j.ok) throw new Error(`telegram ${method}: ${String(j.description ?? `HTTP ${r.status}`).replaceAll(token, "<token>").slice(0, 200)}`);
+    if (!j.ok) throw Object.assign(new Error(`telegram ${method}: ${clean(j.description ?? `HTTP ${r.status}`)}`), { again: r.status === 429 || r.status >= 500 });
     return j.result;
+  }
+  async function call(method, body) {
+    for (let i = 0; ; i++) {
+      try {
+        return await once(method, body);
+      } catch (e) {
+        if (!e.again || i >= waits.length) throw new Error(i ? `${e.message} (after ${i + 1} tries)` : e.message);
+        await wait(waits[i]);
+      }
+    }
   }
   return {
     async video(mp4, html, { duration }) {

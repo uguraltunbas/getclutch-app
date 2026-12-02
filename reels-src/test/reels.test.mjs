@@ -73,6 +73,40 @@ test("Telegram: no bot without both secrets; the caption is escaped inside a cop
   assert.match(html, /<pre>a &lt; b &amp; c<\/pre>/);
 });
 
+test("Telegram: a request that never got through is tried again and says why; a 4xx answer is final", async () => {
+  const token = "123456:" + "a".repeat(35);
+  const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+  const ok = { status: 200, json: async () => ({ ok: true, result: { message_id: 7 } }) };
+  const waited = [];
+  const wait = async (ms) => { waited.push(ms); };
+
+  // dropped once, then through: the reel still goes
+  let calls = 0;
+  const flaky = async () => { calls++; if (calls === 1) throw dropped(); return ok; };
+  assert.deepEqual(await telegram(token, "12345", flaky, { waits: [1, 2], wait }).line("hi"), { message_id: 7 });
+  assert.deepEqual([calls, waited], [2, [1]]);
+
+  // never through: every try used, the reason named, the token never shown
+  calls = 0; waited.length = 0;
+  const down = async () => { calls++; throw dropped(); };
+  await assert.rejects(telegram(token, "12345", down, { waits: [1, 2], wait }).line("hi"), (e) => {
+    assert.match(e.message, /^telegram sendMessage: fetch failed: ECONNRESET read ECONNRESET \(after 3 tries\)$/);
+    assert.ok(!e.message.includes(token));
+    return true;
+  });
+  assert.deepEqual([calls, waited], [3, [1, 2]]);
+
+  // 5xx is tried again; a 400 Telegram meant is not
+  calls = 0;
+  const busy = async () => (++calls === 1 ? { status: 502, json: async () => ({ ok: false, description: "Bad Gateway" }) } : ok);
+  await telegram(token, "12345", busy, { waits: [1], wait }).line("hi");
+  assert.equal(calls, 2);
+  calls = 0;
+  const bad = async () => { calls++; return { status: 400, json: async () => ({ ok: false, description: "Bad Request: can't parse entities" }) }; };
+  await assert.rejects(telegram(token, "12345", bad, { waits: [1], wait }).line("hi"), /can't parse entities$/);
+  assert.equal(calls, 1);
+});
+
 test("inputs: the date, one reel, a dry run", () => {
   const i = readInputs(["--date", "2026-11-13", "--only", "graded", "--dry"], {});
   assert.deepEqual([i.date, i.only, i.dry], ["2026-11-13", "graded", true]);
