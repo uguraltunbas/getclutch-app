@@ -3,12 +3,13 @@
 // who's out, and the page grading itself after the final. And
 // /games/<date>/ — the night's games on one page.
 
-import { page, esc, APP_STORE, ORIGIN, PLAY, WEB_APP_LIVE, playWords, tagged } from "../html.mjs";
+import { page, esc, APP_STORE, ORIGIN, PLAY, WEB_APP_LIVE, playWords, tagged, GOOGLE_GAME_DAYS, GOOGLE_NIGHT_DAYS } from "../html.mjs";
+import { SEARCH_KEEP } from "../../content/search-keep.mjs";
 import { board, gameCard, statusText, gradeChip, tonightOpen } from "../parts.mjs";
 import { pct, headlineFor, receiptLine, shortHash, sealFileUrl, CALL_RULE, PRESEASON_DECK, rec, RATE_FLOOR, RECEIPTS_REPO } from "../copy.mjs";
 import { matchupFor } from "./matchups.mjs";
 import { formSection } from "../form.mjs";
-import { longDate, mediumDate, shortDate, weekday, timeET, isoET } from "../time.mjs";
+import { longDate, mediumDate, shortDate, weekday, timeET, isoET, shift } from "../time.mjs";
 
 const the = (t) => `the ${t.nickname}`;
 /** A typical NBA game, tip to final buzzer: the SportsEvent's endDate. */
@@ -210,7 +211,9 @@ ${aside(g, m, night)}
     { "@type": "ListItem", position: 2, name: `NBA games, ${mediumDate(g.date)}`, item: `${ORIGIN}/games/${g.date}/` },
     { "@type": "ListItem", position: 3, name: `${g.away.nickname} at ${g.home.nickname}`, item: ORIGIN + g.path },
   ] };
-  return { path: g.path, title, html: page({ path: g.path, title, description, body, current: "tonight", og, ...(card ? { ogAlt: card.alt } : {}), ogType: "article", jsonld: [ld, crumbs], live }) };
+  // Google-only trim (lib/html.mjs GOOGLE_NOINDEX): a game page is open to Google for two weeks, or for good when it earned impressions.
+  const googleNoindex = g.date < shift(m.today, -GOOGLE_GAME_DAYS) && !SEARCH_KEEP.has(g.path);
+  return { path: g.path, title, googleNoindex, html: page({ path: g.path, title, description, body, current: "tonight", og, ...(card ? { ogAlt: card.alt } : {}), ogType: "article", jsonld: [ld, crumbs], live, googleNoindex }) };
 }
 
 /**
@@ -252,7 +255,9 @@ export function nightPage(date, m) {
   const path = `/games/${date}/`;
   const title = `NBA predictions for ${mediumDate(date)}: win probability for every game · Clutch`;
   const description = `${games.length} NBA ${games.length === 1 ? "game" : "games"} on ${longDate(date)}: Clutch's win probability for each, the market beside it, and the result once it's final.`;
-  return { path, title, html: page({ path, title, description, body, current: "tonight", og: "game", live: games.some((g) => g.status !== "final" && g.status !== "postponed") }) };
+  // Google-only trim: a night page is a list of links once its games are graded; Google gets it for two days.
+  const googleNoindex = date < shift(m.today, -GOOGLE_NIGHT_DAYS);
+  return { path, title, googleNoindex, html: page({ path, title, description, body, current: "tonight", og: "game", live: games.some((g) => g.status !== "final" && g.status !== "postponed"), googleNoindex }) };
 }
 
 export { RECEIPTS_REPO };

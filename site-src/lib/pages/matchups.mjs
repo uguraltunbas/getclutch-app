@@ -10,7 +10,7 @@
 // so the pages grow with the season instead of arriving as 435 empty shells. The two names are in alphabetical order,
 // so a pair has one address whichever team is at home.
 
-import { page, esc, ORIGIN, teamSlug } from "../html.mjs";
+import { page, esc, ORIGIN, teamSlug, GOOGLE_MATCHUP_DAYS } from "../html.mjs";
 import { pct, normalizeStatus, finalLabel, rec } from "../copy.mjs";
 import { shortDate, mediumDate, dayLabel, timeET, shift } from "../time.mjs";
 import { formSection } from "../form.mjs";
@@ -180,7 +180,14 @@ ${s.last.length ? `<section aria-labelledby="earlier"><h2 class="sh s" id="earli
 <p class="note">Clutch's call is graded only when the Ledger can prove it was made before tip; preseason is never graded. <a href="/accuracy/">How accurate Clutch is →</a></p>
 <div class="btns"><a class="btn ghost" href="${m.teamPath(a)}">${esc(a.name)}</a><a class="btn ghost" href="${m.teamPath(b)}">${esc(b.name)}</a></div>
 </div></div>`;
-  const title = `${a.nickname} vs ${b.nickname} prediction and head to head, ${m.current} · Clutch`;
+  // "Prediction" only while the page has one coming: the next meeting is within GOOGLE_MATCHUP_DAYS (its call
+  // lands the morning of the game). Otherwise the page is a head-to-head record, says so, and is kept out of
+  // Google's index only (lib/html.mjs GOOGLE_NOINDEX); it opens again by itself when the next meeting nears.
+  const soon = !!next && next.date <= shift(m.today, GOOGLE_MATCHUP_DAYS);
+  const googleNoindex = !soon;
+  const title = soon
+    ? `${a.nickname} vs ${b.nickname} prediction and head to head, ${m.current} · Clutch`
+    : `${a.nickname} vs ${b.nickname} head to head, ${m.current} · Clutch`;
   const description = `${a.name} vs ${b.name} head to head: Clutch's win probability before every meeting and the final${st ? `. ${st} this season` : ""}${pt ? `. Last season: ${pt}` : ""}${next ? `. Next: ${mediumDate(next.date)}` : ""}.`;
   const ld = {
     "@context": "https://schema.org", "@type": "BreadcrumbList",
@@ -193,7 +200,7 @@ ${s.last.length ? `<section aria-labelledby="earlier"><h2 class="sh s" id="earli
   // The share card: the next meeting's (lib/ogcards.mjs), else the latest meeting that has one.
   const coming = s.games.find((g) => g.status !== "final" && g.status !== "postponed");
   const card = (coming && m.og?.[coming.id]) || s.games.slice().reverse().map((g) => m.og?.[g.id]).find(Boolean) || null;
-  return { path, title, html: page({ path, title, description, body, current: "teams", og: card?.name ?? "default", ...(card ? { ogAlt: card.alt } : {}), jsonld: [ld, faqLd(qa)].filter(Boolean) }) };
+  return { path, title, googleNoindex, html: page({ path, title, description, body, current: "teams", og: card?.name ?? "default", ...(card ? { ogAlt: card.alt } : {}), jsonld: [ld, faqLd(qa)].filter(Boolean), googleNoindex }) };
 }
 
 /** "Knicks lead 2–1" → "The Knicks lead 2–1"; "Level at 1–1" → "They are level at 1–1"; "They split…" stays. Lower-cased "the" mid-sentence. */

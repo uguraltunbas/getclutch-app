@@ -42,7 +42,7 @@ import { supabase, loadAll } from "./lib/data.mjs";
 import { buildModel } from "./lib/model.mjs";
 import worker, { EMBED_HEADERS, EMBED_DROPS } from "./worker.js";
 import { etDate, seasonOf, shift } from "./lib/time.mjs";
-import { FONTS, ORIGIN, APP, APP_STORE, BRAND_ICON, INDEXNOW_KEY, WEB_APP_LIVE, WIN_TOTALS_RULES_URL, DESCRIPTION_MAX, LAUNCH_INPUT, LAUNCH_VALID, LAUNCH_UNTIL, LAUNCH_ON, LAUNCH_WORDS } from "./lib/html.mjs";
+import { GOOGLE_NOINDEX, FONTS, ORIGIN, APP, APP_STORE, BRAND_ICON, INDEXNOW_KEY, WEB_APP_LIVE, WIN_TOTALS_RULES_URL, DESCRIPTION_MAX, LAUNCH_INPUT, LAUNCH_VALID, LAUNCH_UNTIL, LAUNCH_ON, LAUNCH_WORDS } from "./lib/html.mjs";
 import { ttfToWoff2 } from "./lib/woff2.mjs";
 import { swatchOn } from "./lib/swatch.mjs";
 import { checkContrast, editions } from "./check-contrast.mjs";
@@ -288,7 +288,13 @@ function lastmod(path) {
   if (["/terms/", "/privacy/", "/refunds/", "/support/"].includes(path)) return LEGAL_ISO;
   return today;
 }
-writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${listed.map((p) => `<url><loc>${ORIGIN}${p.path}</loc>${p.path === "/" ? `<image:image><image:loc>${ORIGIN}${BRAND_ICON}</image:loc></image:image>` : ""}<lastmod>${lastmod(p.path)}</lastmod><changefreq>${p.path === "/" || p.path === "/tonight/" || p.path.startsWith("/games/") ? "hourly" : "daily"}</changefreq><priority>${p.path === "/" ? "1.0" : p.path === "/tonight/" ? "0.9" : p.path.startsWith("/games/") ? "0.8" : "0.6"}</priority></url>`).join("\n")}\n</urlset>\n`);
+// Google-only trim (lib/html.mjs GOOGLE_NOINDEX): sitemap.xml, the one robots.txt names, lists only pages
+// open to Google; sitemap-all.xml keeps every listed page for Bing (submitted in Bing Webmaster Tools) and is
+// what IndexNow diffs (site-src/indexnow.mjs), so Bing still hears about the Google-hidden pages.
+const sitemapXml = (list) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${list.map((p) => `<url><loc>${ORIGIN}${p.path}</loc>${p.path === "/" ? `<image:image><image:loc>${ORIGIN}${BRAND_ICON}</image:loc></image:image>` : ""}<lastmod>${lastmod(p.path)}</lastmod><changefreq>${p.path === "/" || p.path === "/tonight/" || p.path.startsWith("/games/") ? "hourly" : "daily"}</changefreq><priority>${p.path === "/" ? "1.0" : p.path === "/tonight/" ? "0.9" : p.path.startsWith("/games/") ? "0.8" : "0.6"}</priority></url>`).join("\n")}\n</urlset>\n`;
+const googleListed = listed.filter((p) => !p.googleNoindex);
+writeFileSync(join(OUT, "sitemap.xml"), sitemapXml(googleListed));
+writeFileSync(join(OUT, "sitemap-all.xml"), sitemapXml(listed));
 // Search engines, AI answers and model training may all read the paper: a new name
 // is known to an assistant only if it was in what the model learned from (owner
 // decision 2026-10-25, reversing chat 13's ai-train=no). Content-Signal is
@@ -455,6 +461,7 @@ for (const p of pages.filter((p) => !p.redirect)) {
   const d = p.html.match(/<meta name="description" content="([^"]*)"/)?.[1];
   if (!t || !d) fail.push(`${p.path}: missing title or description`);
   const noindex = p.html.includes('<meta name="robots" content="noindex">');
+  if (!!p.googleNoindex !== p.html.includes(GOOGLE_NOINDEX)) fail.push(`${p.path}: googlebot noindex and the page's flag disagree`);
   if (!noindex && !p.html.includes('<link rel="canonical" href="https://clutchledger.com/')) fail.push(`${p.path}: no canonical`);
   if (noindex && p.html.includes('rel="canonical"')) fail.push(`${p.path}: a canonical on a noindex page`);
   if (d && d.length > DESCRIPTION_MAX) fail.push(`${p.path}: description ${d.length} characters (search results cut at ${DESCRIPTION_MAX})`);
@@ -549,7 +556,7 @@ if (tourGz > 3072) fail.push(`guide script ${tourGz} bytes gzipped (budget 3 KB)
 const sizes = indexed.map((p) => Buffer.byteLength(p.html));
 const kinds = { games: m.pageGames.length, nights: Object.keys(m.nights).length, teams: pages.filter((p) => p.path.startsWith("/teams/")).length, matchups: pages.filter((p) => p.path.startsWith("/matchups/")).length };
 console.log(`site ${TODAY} → ${OUT} · web app ${WEB_APP_LIVE ? "LIVE (browser links on)" : "not live (play links → App Store)"}${LAUNCH_ON ? ` · Launch Pass on (guard ${LAUNCH_UNTIL}, never printed)` : ""}`);
-console.log(`  ${pages.length} pages (${indexed.length} indexed, ${listed.length} in the sitemap; ${kinds.games} game pages over ${kinds.nights} nights, ${kinds.teams} team pages, ${kinds.matchups} head-to-head pages), tonight = ${m.tonight ?? "none"}`);
+console.log(`  ${pages.length} pages (${indexed.length} indexed, ${googleListed.length} in sitemap.xml, ${listed.length} in sitemap-all.xml; ${kinds.games} game pages over ${kinds.nights} nights, ${kinds.teams} team pages, ${kinds.matchups} head-to-head pages), tonight = ${m.tonight ?? "none"}`);
 console.log(`  share cards: ${og.ready.size} of ${ogPlan.length} game pages of the last ${OG_DAYS} days (${og.rendered} drawn now in ${ogSecs.toFixed(1)}s, ${og.missing} on /og/game.jpg until a later build, ${og.pruned} old cards deleted)`);
 console.log(`  html ${(Math.min(...sizes) / 1024).toFixed(1)}–${(Math.max(...sizes) / 1024).toFixed(1)} KB · css ${cssKB.toFixed(1)} KB · live.js ${liveKB.toFixed(2)} KB · theme.js ${themeB} B · tour.js ${tourB} B (${tourGz} B gzip) · fonts ${(fontBytes / 1024).toFixed(0)} KB (${FONTS.length} woff2)`);
 for (const w of warn) console.warn(`  warn: ${w}`);

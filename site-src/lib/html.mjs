@@ -228,13 +228,29 @@ function footer(path) {
 }
 
 /**
+ * Google-only trim (owner decision 2026-12-03, after the November 2026 core
+ * update pushed the whole site down: .research/seo/google-drop-2026-12).
+ * Template pages with nothing current on them are kept out of Google's index
+ * only: Bing and the answer engines that cite them (Copilot, 454 citations to
+ * 11-30) still read and index them, the canonical stays, links are followed.
+ * A matchup is open while its next meeting is within GOOGLE_MATCHUP_DAYS, a
+ * night page for GOOGLE_NIGHT_DAYS after its date, a game page for
+ * GOOGLE_GAME_DAYS (or for good when content/search-keep.mjs lists it).
+ * Google-hidden pages leave sitemap.xml and stay in sitemap-all.xml (Bing).
+ */
+export const GOOGLE_NOINDEX = '<meta name="googlebot" content="noindex, follow">';
+export const GOOGLE_MATCHUP_DAYS = 7;
+export const GOOGLE_NIGHT_DAYS = 2;
+export const GOOGLE_GAME_DAYS = 14;
+
+/**
  * A whole page. `path` is the URL path ("/", "/ledger/"); `og` the image
  * name under /og/ ("game", or a game's own card "g/<slug>-<hash>") and
  * `ogAlt` its alt text; `jsonld` one object or a list; `live` adds the small
  * live-score script; `tour` the front page's guide (static/tour.js); `filter`
  * the Ledger's filters (static/ledger.js).
  */
-export function page({ path, title, description, body, current = "", og = "default", ogAlt = "Clutch — call every game, beat Clutch.", ogType = "website", jsonld = null, live = false, tour = false, filter = false, unsubscribe = false, noindex = false, cssHref = "/site.css", lang = "en" }) {
+export function page({ path, title, description, body, current = "", og = "default", ogAlt = "Clutch — call every game, beat Clutch.", ogType = "website", jsonld = null, live = false, tour = false, filter = false, unsubscribe = false, noindex = false, googleNoindex = false, cssHref = "/site.css", lang = "en" }) {
   const url = ORIGIN + path;
   description = clipDescription(description);
   const ld = (Array.isArray(jsonld) ? jsonld : jsonld ? [jsonld] : []).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`).join("\n");
@@ -247,7 +263,7 @@ export function page({ path, title, description, body, current = "", og = "defau
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}
+${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}${!noindex && googleNoindex ? `\n${GOOGLE_NOINDEX}` : ""}
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#15130F" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#EDEEF0" media="(prefers-color-scheme: light)">

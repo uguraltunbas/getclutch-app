@@ -3,8 +3,8 @@
 //   node site-src/indexnow.mjs --out _site_v2 --before live-sitemap.xml [--dry-run]
 //   node site-src/indexnow.mjs --out _site_v2 --all [--dry-run]
 //
-// --before is the sitemap that was live before the deploy (the workflow saves it
-// first): only URLs that are new or whose <lastmod> moved are sent, so the four
+// --before is the sitemap that was live before the deploy (the workflow saves
+// sitemap-all.xml, or sitemap.xml before that file existed): only URLs that are new or whose <lastmod> moved are sent, so the four
 // builds a day send the morning's pages once, then just new game pages. With no
 // --before (or an unreadable one) nothing is sent; --all sends every URL, for a
 // one-off first submission. A failed ping prints a warning and exits 0: search
@@ -21,7 +21,9 @@ const OUT = opt("--out") ?? "_site_v2";
 const DRY = args.includes("--dry-run");
 
 const entries = (xml) => new Map([...xml.matchAll(/<loc>([^<]+)<\/loc><lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
-const now = entries(readFileSync(join(OUT, "sitemap.xml"), "utf8"));
+// sitemap-all.xml: every listed page, the Google-hidden ones too (build.mjs), since IndexNow feeds Bing.
+const readSitemap = (dir) => { try { return readFileSync(join(dir, "sitemap-all.xml"), "utf8"); } catch { return readFileSync(join(dir, "sitemap.xml"), "utf8"); } };
+const now = entries(readSitemap(OUT));
 
 let urls;
 if (args.includes("--all")) {
