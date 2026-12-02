@@ -9,10 +9,12 @@
 #   Tonight's number  today's game of the night: the sealed number, the tip
 #                   (ET), the biggest reason in plain words
 #
-# When: every day at 15:25 UTC, after the morning seal (pg_cron, 15:00 UTC:
-# 10 AM ET in winter, 11 AM in summer) and well before the first tip; it looks
-# again for up to 30 minutes when the seal is late. By hand: any ET date, one
-# reel, or a dry run.
+# When: pg_cron starts it a few minutes after the morning seal lands (15:00
+# UTC: 10 AM ET in winter, 11 AM in summer), or at 16:30 UTC without one —
+# migration 104 in clutch-monorepo; it looks again for up to 30 minutes when
+# the seal is late. The 15:25 UTC schedule below is a fallback that GitHub
+# fires hours late; it makes nothing when a dispatched run started in the last
+# 26 hours (the gate job). By hand: any ET date, one reel, or a dry run.
 #
 # Why here, in the public site repository: Actions minutes are free for a
 # public repository (about 3 minutes a run), and the drawing needs nothing
@@ -65,7 +67,38 @@ concurrency:
   group: reels
   cancel-in-progress: false
 jobs:
+  # pg_cron starts this run once a day when the morning seal lands (migration
+  # 104). The GitHub schedule above is only a fallback and fires hours late, so
+  # a scheduled run stops here when a dispatched run started in the last 26
+  # hours: one set of reels a day, not two.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          since=$(date -u -d '26 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          # filtered in jq: GitHub's own event filter misses runs from the last hours
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow reels.yml -L 30 --json createdAt,event \
+                --jq "[.[] | select(.event == \"workflow_dispatch\" and .createdAt > \"$since\")] | length")
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "a dispatched run started in the last 26 hours ($n): this late scheduled run makes nothing"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "no dispatched run in the last 26 hours: the fallback makes the reels"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
   reels:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
