@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reasonFor, seasonRecord, teamOf } from "../facts.mjs";
 import { caption, checkWords, badWords } from "../words.mjs";
-import { run, telegram, tgCaption, readInputs } from "../make.mjs";
+import { run, telegram, tgCaption, tgNote, readInputs } from "../make.mjs";
 
 const GSW = teamOf({ abbreviation: "GSW", name: "Golden State Warriors", city: "San Francisco", nickname: "Warriors", primary_color: "#1D428A" });
 const SAS = teamOf({ abbreviation: "SAS", name: "San Antonio Spurs", city: "San Antonio", nickname: "Spurs", primary_color: "#C4CED4" });
@@ -66,11 +66,13 @@ test("the word check: sportsbook words, 100% and market claims are caught, drawn
   assert.equal(checkWords([], "fine").ok, false);
 });
 
-test("Telegram: no bot without both secrets; the caption is escaped inside a copy block", () => {
+test("Telegram: no bot without both secrets; the reel carries the public caption only, our label is a line of its own", () => {
   assert.equal(telegram("", ""), null);
   assert.equal(telegram("123456:" + "a".repeat(35), ""), null);
   const html = tgCaption(tonight, "a < b & c");
-  assert.match(html, /<pre>a &lt; b &amp; c<\/pre>/);
+  assert.equal(html, "a &lt; b &amp; c", "nothing of ours rides on the video: he shares it with its caption");
+  assert.doesNotMatch(tgCaption(tonight, "Spurs 84%, sealed."), /TikTok|<b>|<pre>/);
+  assert.match(tgNote(tonight), /^<b>.+<\/b> · Fri, Nov 13 · GSW @ SAS\n/);
 });
 
 test("Telegram: a request that never got through is tried again and says why; a 4xx answer is final", async () => {

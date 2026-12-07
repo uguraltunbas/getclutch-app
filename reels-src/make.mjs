@@ -145,11 +145,14 @@ export function telegram(token = process.env.TELEGRAM_BOT_TOKEN, chat = process.
 
 const escHtml = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 /**
- * The Telegram message under a reel: what it is, and the TikTok caption in a
- * block that copies with one tap (TikTok is the one platform posted by hand:
- * save the video, paste the caption). Telegram's caption limit is 1,024.
+ * What rides on a reel in Telegram: the public caption and nothing else. He
+ * shares the video from Telegram and its caption goes out with it (X posts
+ * carried "For TikTok: save the video, tap the block…" before this). Telegram's
+ * caption limit is 1,024.
  */
-export const tgCaption = (plan, cap) => `<b>${escHtml(LABEL[plan.kind])}</b> · ${escHtml(plan.day)} · ${escHtml(plan.away.abbr)} @ ${escHtml(plan.home.abbr)}\nFor TikTok: save the video, tap the block to copy the caption:\n<pre>${escHtml(cap)}</pre>`.slice(0, 1024);
+export const tgCaption = (_plan, cap) => escHtml(String(cap).slice(0, 900));
+/** Our own line under the reel: what it is. A text message, so it never travels with the video. */
+export const tgNote = (plan) => `<b>${escHtml(LABEL[plan.kind])}</b> · ${escHtml(plan.day)} · ${escHtml(plan.away.abbr)} @ ${escHtml(plan.home.abbr)}\nThe video above carries the public caption only: share it as it is (X, TikTok, Reels).`;
 
 /** One reel drawn: the MP4, a still PNG and every word it showed. */
 export async function drawReel(cdp, plan, dir) {
@@ -228,6 +231,7 @@ export async function run({ date, only, out, dry, waitSeal = 0, variant = null }
         made.push({ kind, key: plan.key, plan, mp4: d.mp4, dur: d.dur });
         if (!T || dry) { report.made.push({ kind, sent: false }); log(`${kind}: drawn, not sent (✓ words · ${(d.mp4.length / 1e6).toFixed(1)} MB · ${d.dur}s)`); continue; }
         await T.video(d.mp4, tgCaption(plan, tiktok), { duration: d.dur });
+        await T.line(tgNote(plan)).catch(() => {}); // the reel is in; its label is a nicety
         report.made.push({ kind, sent: true });
         log(`${kind}: sent (✓ words · ${(d.mp4.length / 1e6).toFixed(1)} MB · ${d.dur}s)`);
       } catch (e) {

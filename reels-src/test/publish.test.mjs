@@ -289,7 +289,7 @@ test("the state release: made once as a prerelease, the ledger read and written 
 });
 
 // ── the run: Telegram carries the TikTok caption, then where the reels went ──
-test("a run with publishing: the TikTok caption under the video, then one line of where each reel went", async () => {
+test("a run with publishing: the public caption alone on the video, our label under it, then one line of where each reel went", async () => {
   const sent = [], lines = [];
   const T = { video: async (mp4, html) => sent.push(html), line: async (h) => lines.push(h) };
   const F = { graded: async () => missed, tonight: async () => tonight };
@@ -299,7 +299,8 @@ test("a run with publishing: the TikTok caption under the video, then one line o
   const publish = async (made) => { got = made; return { mode: "on", rows: [{ platform: "youtube", key: made[0].key, status: "posted", url: "https://youtube.com/shorts/x" }] }; };
   const r = await run({ date: "2026-11-13", out, dry: false }, { F, T, draw, publish, chrome: async () => ({ cdp: null, close() {} }), log: () => {} });
   assert.deepEqual(got.map((m) => m.kind), ["graded", "tonight"]);
-  assert.match(sent[0], /For TikTok/);
+  assert.doesNotMatch(sent[0], /For TikTok|<b>|<pre>/, "the video is shared from Telegram with its caption");
+  assert.match(lines[0], /^<b>.+<\/b> · Thu, Nov 12 · GSW @ SAS\nThe video above carries the public caption only/);
   assert.match(sent[0], /Clutch gave the Warriors 29%\. They won 109–101\./);
   assert.ok(sent[0].length <= 1024);
   assert.match(lines.at(-1), /Auto-posting[\s\S]*YouTube Shorts graded <a href/);
