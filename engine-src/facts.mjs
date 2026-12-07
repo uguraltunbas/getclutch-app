@@ -658,7 +658,8 @@ export function facts(db, { runs } = {}) {
     /**
      * Tonight's three: the Solid card (the three surest calls, by the cards'
      * fixed rule) from the free cards/<date> snapshot, the chance Clutch
-     * gives all three, and on how many nights this season all three won.
+     * gives all three, and how the three's calls went over the last nights
+     * the snapshots still hold (up to ten): call by call, and all three together.
      */
     async three(date) {
       const snap = await snapshot(`cards/${date}`);
@@ -688,14 +689,22 @@ export function facts(db, { runs } = {}) {
       const nights = (Array.isArray(past) ? past : [])
         .map((r) => ({ date: String(r.key).slice("cards/".length), solid: (r.cards ?? []).find((c) => c.tier === "solid") }))
         .filter((n) => /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.date < date && seasonOf(n.date) === season && ["won", "lost"].includes(n.solid?.status))
-        .sort((a, b) => a.date.localeCompare(b.date));
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-10);
+      // each of those nights' calls, one by one, from the finals (the snapshots keep about two weeks of cards)
+      const finals = nights.length ? await db.get(`games?select=id,status,home_score,away_score&game_date=gte.${nights[0].date}&game_date=lte.${nights.at(-1).date}`) : [];
+      const finalOf = new Map(finals.filter((g) => normalizeStatus(g.status) === "final" && g.home_score != null && g.away_score != null).map((g) => [g.id, g]));
+      const legsWon = (n) => (n.solid.legs ?? []).filter((l) => { const g = finalOf.get(l.game_id); return g && (l.home ? g.home_score > g.away_score : g.away_score > g.home_score); }).length;
+      const counted = nights.filter((n) => Array.isArray(n.solid.legs) && n.solid.legs.length === LEGS.solid && n.solid.legs.every((l) => finalOf.has(l.game_id)))
+        .map((n) => ({ won: legsWon(n), all: n.solid.status === "won" }))
+        .filter((n) => (n.won === LEGS.solid) === n.all); // a night whose finals and card disagree isn't counted
       return {
         key: `three:${date}`, path: "/tonight/", expires: firstTip,
         facts: {
           legs: solid.legs.map((l) => ({ team: l.team, name: cityOf[l.team] ?? l.team, opp: l.opponent, oppName: cityOf[l.opponent] ?? l.opponent, home: !!l.home, chance: l.chance, tip: l.tip ?? byId.get(l.game_id).tipUtc })),
           chance: solid.chance,
-          record: { won: nights.filter((n) => n.solid.status === "won").length, nights: nights.length },
-          last: nights.slice(-10).map((n) => n.solid.status === "won"),
+          record: { won: counted.filter((n) => n.all).length, nights: counted.length, legsWon: counted.reduce((a, n) => a + n.won, 0), legs: counted.length * LEGS.solid },
+          last: counted.map((n) => n.won),
           others: all.filter((c) => c.tier !== "solid").map((c) => c.tier),
           firstTip,
           seal: seal ? sealFacts(seal) : null,

@@ -68,7 +68,7 @@
   function threeCaption(date, f, limit = 280) {
     const head = `Tonight's three from Clutch, sealed ${f.seal ? et(f.seal.committed_at) : "before tip"}:`;
     const lines = f.legs.map((l) => `${l.name} ${shown(l.chance * 100)}% ${l.home ? "vs" : "at"} ${l.opp}`).join("\n");
-    const rec = f.record.nights >= 5 ? ` All three have won on ${f.record.won} of ${f.record.nights} nights this season.` : "";
+    const rec = f.record.nights >= 5 ? ` Over the last ${f.record.nights} nights the three's calls went ${f.record.legsWon} of ${f.record.legs}, all three together on ${f.record.won}.` : "";
     const tail = `All three: ${allThree(f)}% by its own numbers.${rec}`;
     const proof = "The three surest calls on the slate, by one fixed rule. Graded in public tomorrow, hit or miss.";
     return { short: fit([`${head}\n${lines}`, tail], limit), long: [`${head}\n${lines}`, tail, proof, sealProof(f.seal)].filter(Boolean).join("\n\n") };
@@ -373,16 +373,20 @@
           pctNum(ctx, n, ix - 4, py + 158 * u, 122 * u, { color: PAPER, alpha: a });
           text(ctx, "BY CLUTCH'S OWN NUMBERS", ix, py + 204 * u, sized(ctx, "BY CLUTCH'S OWN NUMBERS", half - 60, { size: 19 * u, face: FACE.mono, spacing: 1.6, color: PAPER, alpha: a * 0.8 }, 13));
           if (!hasRecord) return;
-          const rx = X0 + half + 10, b = k(3.3, 3.9);
-          text(ctx, "THIS SEASON", rx, py + 52 * u, { size: 23 * u, face: FACE.monoBold, spacing: 2.5, color: AMBER, alpha: b });
-          text(ctx, `${f.record.won}/${f.record.nights}`, rx - 3, py + 128 * u, sized(ctx, `${f.record.won}/${f.record.nights}`, CW - half - 50, { size: 86 * u, face: FACE.led, spacing: -2, color: PAPER, alpha: b }, 40));
-          text(ctx, "NIGHTS ALL THREE WON", rx, py + 164 * u, sized(ctx, "NIGHTS ALL THREE WON", CW - half - 50, { size: 19 * u, face: FACE.mono, spacing: 1.6, color: PAPER, alpha: b * 0.8 }, 13));
-          const ms = 26 * u;
+          const rx = X0 + half + 10, b = k(3.3, 3.9), rw = CW - half - 44;
+          text(ctx, up(`Last ${f.record.nights} nights`), rx, py + 52 * u, { size: 23 * u, face: FACE.monoBold, spacing: 2.5, color: AMBER, alpha: b });
+          const big = `${f.record.legsWon}/${f.record.legs}`;
+          text(ctx, big, rx - 3, py + 128 * u, sized(ctx, big, rw, { size: 86 * u, face: FACE.led, spacing: -2, color: PAPER, alpha: b }, 40));
+          const l2 = up(`Calls won · all three on ${f.record.won} night${f.record.won === 1 ? "" : "s"}`);
+          text(ctx, l2, rx, py + 164 * u, sized(ctx, l2, rw, { size: 19 * u, face: FACE.mono, spacing: 1.4, color: PAPER, alpha: b * 0.8 }, 12));
+          // a box a night: how many of its three won; filled when all three did
+          const ms = Math.min(30 * u, (rw - (f.last.length - 1) * 8) / Math.max(f.last.length, 1));
           f.last.forEach((won, i) => {
-            const mk = k(3.9 + i * 0.08, 4.1 + i * 0.08), mx = rx + i * (ms + 8), my = py + 184 * u;
+            const mk = k(3.9 + i * 0.08, 4.1 + i * 0.08), mx = rx + i * (ms + 8), my = py + 182 * u;
             if (mk <= 0) return;
-            if (won) { box(ctx, mx, my, ms, ms, PAPER, mk); tick(ctx, mx + ms * 0.12, my + ms * 0.12, ms * 0.76, INK, mk); }
-            else { ctx.save(); ctx.globalAlpha *= mk; ctx.strokeStyle = PAPER; ctx.lineWidth = 2; ctx.strokeRect(mx + 1, my + 1, ms - 2, ms - 2); ctx.restore(); cross(ctx, mx + ms * 0.12, my + ms * 0.12, ms * 0.76, PAPER, mk); }
+            if (won === 3) box(ctx, mx, my, ms, ms, PAPER, mk);
+            else { ctx.save(); ctx.globalAlpha *= mk; ctx.strokeStyle = PAPER; ctx.lineWidth = 2; ctx.strokeRect(mx + 1, my + 1, ms - 2, ms - 2); ctx.restore(); }
+            text(ctx, String(won), mx + ms / 2, my + ms * 0.74, { size: ms * 0.66, face: FACE.monoBold, color: won === 3 ? INK : PAPER, align: "center", alpha: mk });
           });
         } },
         { h: 76 * u, draw: (y) => {
@@ -553,15 +557,16 @@
         } },
         { h: 340 * u, grow: 1, draw: (y, h) => {
           const cy = y + (h - 340 * u) / 2;
-          text(ctx, led(f.record), X0 - 8, cy + 226 * u, sized(ctx, led(f.record), CW + 16, { size: 262 * u, face: FACE.led, spacing: -5, color: T.fg }, 120));
+          const big = Math.min(330, 262 + Math.max(0, h - 340 * u) * 0.5) * u;
+          text(ctx, led(f.record), X0 - 8, cy + 226 * u, sized(ctx, led(f.record), CW + 16, { size: big, face: FACE.led, spacing: -5, color: T.fg }, 120));
           const lede = `Right in ${f.record.right} of the ${possessive(f.nick)} ${total} games.`;
           text(ctx, lede, X0, cy + 308 * u, sized(ctx, lede, CW, { size: 52 * u, face: FACE.title, spacing: -0.5, color: T.fg, alpha: k(0.5, 1.1) }, 30));
         } },
-        { h: 300 * u, grow: 2, draw: (y, h) => {
+        { h: 50 * u + Math.ceil(n / 10) * (((CW - 72) / 10) * 0.92 + 8) + 14 * u, draw: (y, h) => {
           const label = up(f.tilesFor > n ? `The last ${n} · newest last · who they played` : "Every one, in order · who they played");
           text(ctx, label, X0, y + 30 * u, { size: 20 * u, face: FACE.mono, spacing: 1.8, color: T.fg, alpha: 0.72 * k(tilesAt - 0.3, tilesAt) });
           const cols = 10, rows = Math.ceil(n / cols), gap = 8;
-          const tw = (CW - (cols - 1) * gap) / cols, th = Math.min(tw * 0.9, (h - 50 * u - (rows - 1) * gap) / rows);
+          const tw = (CW - (cols - 1) * gap) / cols, th = Math.min(tw * 0.92, (h - 50 * u - (rows - 1) * gap) / rows);
           f.tiles.forEach((c, i) => tile(ctx, T, X0 + (i % cols) * (tw + gap), y + 48 * u + Math.floor(i / cols) * (th + gap), tw, th, { code: c.opp, sub: `${c.pct}%`, correct: c.correct }, k(tilesAt + i * step, tilesAt + 0.3 + i * step)));
         } },
         { h: 132 * u, draw: (y) => {
