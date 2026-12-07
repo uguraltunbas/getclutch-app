@@ -62,6 +62,18 @@ export function sealed(plan) {
       if (bad) return fail("sealed", bad);
       if (p.rule) return fail("sealed", p.rule);
       return pass("sealed");
+    case "three":
+      // the three's numbers are one seal's, before the first tip, and the rule builds the same three from it
+      if (!p.seal) return fail("sealed", "no seal before the first tip holds the three's numbers");
+      if (bad) return fail("sealed", bad);
+      if (p.rule || p.chance) return fail("sealed", p.rule || p.chance);
+      return pass("sealed");
+    case "score":
+      if (plan.facts && !p.projection?.graded) return fail("sealed", "the projection wasn't made before tip");
+    // falls through: the winner's call is checked like any drawn call
+    case "called":
+    case "hits":
+    case "team":
     case "hotrun": {
       if (!plan.facts) return fail("sealed", "the night isn't graded yet");
       if (!p.calls?.length) return fail("sealed", "no call to check");
@@ -85,7 +97,7 @@ export function sealed(plan) {
   }
 }
 
-/** fresh: today's facts, before tip (the pre-tip posts) or after every final (the recaps: receipts, the week, a card hit, the hot run). */
+/** fresh: today's facts, before tip (the pre-tip posts, tonight's top call and three among them) or after every final (the recaps: receipts, the week, a card hit, the hot run, and the hit-led four). */
 export function fresh(plan, now = Date.now()) {
   const p = plan.proof;
   const ahead = (iso) => t(iso) - now >= RULES.tipMargin;
@@ -123,13 +135,23 @@ export function fresh(plan, now = Date.now()) {
       if (p.lost?.length) return fail("fresh", `a won card's leg didn't win: ${p.lost.join(", ")}`);
       return pass("fresh");
     }
+    case "called":
+    case "hits":
+    case "score":
+    case "team":
     case "hotrun": {
       const open = p.games.filter((g) => g.status !== "final");
       if (open.length) return fail("fresh", `${open.length} of the night's games aren't final`, { wait: true });
       const lastTip = p.games.map((g) => g.tipUtc).filter(Boolean).sort().pop();
       if (!plan.facts || !(t(p.ledgerAt) >= t(lastTip) + RULES.graded)) return fail("fresh", "the Ledger hasn't graded the whole night yet", { wait: true });
+      if (p.recordOff) return fail("fresh", p.recordOff);
       return pass("fresh");
     }
+    case "topcall":
+    case "three":
+      if (p.games.some((g) => g.status !== "scheduled") || !ahead(p.firstTip)) return fail("fresh", "the first tip is under 20 minutes away", { late: true });
+      if (!within(p.seal?.committed_at, RULES.sealAge, now)) return fail("fresh", p.seal ? `the seal is ${hours(p.seal.committed_at, now)} hours old` : "no seal holds these numbers");
+      return pass("fresh");
     default:
       return fail("fresh", `no rule for ${plan.series}`);
   }

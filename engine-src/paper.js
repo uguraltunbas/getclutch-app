@@ -543,5 +543,7 @@
     await Promise.all(Object.values(FACE).map((f) => document.fonts.load(`40px "${f}"`).catch(() => null)));
   }
 
-  globalThis.ClutchPaper = { cardhitPost, cardhitCaption, cardhitTitle, hotrunPost, hotrunCaption, hotrunTitle, fontsReady, xLength, FACE };
+  /** The pen and the words, for the hit-led posts drawn beside these (hits.js). */
+  const kit = { PAPER, INK, AMBER, W, H, REEL_H, PAD, FACE, text, measure, sized, pctNum, box, tick, cross, wrap, fit, md, mdy, up, et, seasonLabel, shortHash, listed, clamp, seg, easeOut };
+  globalThis.ClutchPaper = { cardhitPost, cardhitCaption, cardhitTitle, hotrunPost, hotrunCaption, hotrunTitle, fontsReady, xLength, FACE, kit };
 })();

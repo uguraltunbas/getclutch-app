@@ -9,6 +9,12 @@
 // free cards/<date> snapshot (clutch_cards itself is the server's: migration
 // 065), the hot run from the Ledger's calls.
 //
+// The hit-led series (2026-12: topcall and three before tip; called, hits,
+// score and team the morning after) read the same rows, the Ledger's own
+// reliability bands (the free `ledger` snapshot) for every record they print,
+// and for a projected score the game_projection function, which answers
+// anyone once a game is final.
+//
 // Each series gives a plan: the post's key and link, when it stops being worth
 // posting, the facts page.js draws, and the proof checks.mjs reads to say the
 // post is fresh and sealed. A plan with `empty` says why there is nothing to
@@ -21,7 +27,7 @@ import { seasonOf, shift } from "../site-src/lib/time.mjs";
 import { RULES } from "./checks.mjs";
 
 export const SUPABASE_URL = "https://rgksgqnajvcsoftqncqe.supabase.co";
-export const SERIES = ["tonight", "gotn", "receipts", "moved", "week", "cardhit", "hotrun"];
+export const SERIES = ["tonight", "gotn", "receipts", "moved", "week", "cardhit", "hotrun", "topcall", "three", "called", "hits", "score", "team"];
 
 /** Only what the Ledger's drawing reads: the snapshot's other fields stay out of the page. */
 const CALL_FIELDS = ["game_id", "game_date", "matchup", "pick", "claimed_pct", "correct", "final", "tip_utc", "season_type"];
@@ -170,6 +176,85 @@ export function hotRun(body, date) {
   };
 }
 
+// ── the hit-led posts (2026-12) ──
+
+/** The Ledger's reliability bands start here: a call of 83% sits at "80% or higher". */
+export const LEVELS = [80, 70, 60];
+export const levelOf = (pct) => LEVELS.find((l) => pct >= l) ?? null;
+
+/**
+ * The Ledger's record at `level` or higher, from its own bands (the `ledger`
+ * snapshot's calibration: the whole season, however long the calls list is).
+ * `said` = what Clutch claimed on average, `won` = what came in.
+ */
+export function levelRecord(ledger, level) {
+  const bands = (Array.isArray(ledger?.calibration) ? ledger.calibration : []).filter((b) => typeof b?.n === "number" && typeof b.hits === "number" && Math.round(b.lo * 100) >= level);
+  const n = bands.reduce((a, b) => a + b.n, 0), right = bands.reduce((a, b) => a + b.hits, 0);
+  if (!n) return null;
+  return { level, right, wrong: n - right, said: Math.round((bands.reduce((a, b) => a + b.claimed_pct * b.n, 0) / n) * 10) / 10, won: Math.round((1000 * right) / n) / 10 };
+}
+
+/**
+ * This season's graded calls through `date`, in tip order, from the
+ * ledger/calls snapshot. When its list no longer reaches the season's first
+ * night, `since` names its first whole night (as the hot run does).
+ */
+export function seasonCalls(body, date) {
+  const all = Array.isArray(body?.calls) ? body.calls : [];
+  const season = seasonOf(date);
+  const seasonOfCall = (c) => c.season ?? seasonOf(c.game_date);
+  const total = body?.total;
+  const whole = !(typeof total === "number" && all.length < total) || all.some((c) => seasonOfCall(c) < season);
+  const oldest = all.map((c) => c.game_date).filter(Boolean).sort()[0] ?? date;
+  const since = whole ? null : shift(oldest, 1);
+  const calls = all
+    .filter((c) => seasonOfCall(c) === season && c.season_type !== "Preseason" && c.game_date <= date && (!since || c.game_date >= since))
+    .filter((c) => typeof c.correct === "boolean" && typeof c.claimed_pct === "number")
+    .sort(byTip);
+  return { season, since, calls };
+}
+
+/** Python's round(): half to even (the app's lib/projection/view roundHalfEven). */
+export function roundHalfEven(x) {
+  const f = Math.floor(x), d = x - f;
+  if (d > 0.5) return f + 1;
+  if (d < 0.5) return f;
+  return f % 2 === 0 ? f : f + 1;
+}
+/** The projected score as the app prints it: whole points, never a tie (lib/projection/view projectedScore). */
+export function projectedScore(margin, total) {
+  let home = roundHalfEven((total + margin) / 2), away = roundHalfEven((total - margin) / 2);
+  if (home === away) { if (margin >= 0) home += 1; else away += 1; }
+  return { home, away };
+}
+/** A projected score is posted when both teams land within this many points and the winner was called. */
+export const SCORE_WITHIN = 2;
+/** A team's record posts each time its right calls pass a multiple of this… */
+export const TEAM_MARK = 5;
+/** …from this many on, while Clutch has been right in at least this share of its games. */
+export const TEAM_MIN = 15;
+export const TEAM_RATE = 0.75;
+/** The most tiles a hit-led post carries. */
+export const CALLED_TILES = 24;
+export const TEAM_TILES = 30;
+
+/** Each call against the seals of its night (the hot run's check): the newest seal holding it is the number graded. */
+function sealChecks(calls, S) {
+  return calls.map((c) => {
+    const home = String(c.matchup ?? "").split(" @ ")[1] ?? null;
+    const pickHome = c.pick === home;
+    const last = S.byGame.get(c.game_id);
+    const all = S.list.filter((s) => S.held.get(s.id)?.has(c.game_id));
+    const first = all.at(-1) ?? null;
+    return {
+      game_id: c.game_id, pick: c.pick, pct: c.claimed_pct, tip: c.tip_utc,
+      seal: last?.seal ?? null,
+      held: last ? Math.round((pickHome ? last.home : 1 - last.home) * 1e4) / 100 : null,
+      firstLeadH: first ? (Date.parse(c.tip_utc) - Date.parse(first.committed_at)) / 3600e3 : null,
+    };
+  });
+}
+
 /**
  * The radar's "number moved" facts (clock.mjs movedExtra), checked before a
  * word of them is drawn: they come through a workflow input.
@@ -285,6 +370,37 @@ export function facts(db, { runs } = {}) {
     return m ? `github.com/${m[1]}` : null;
   };
   const sealRow = (s) => (s ? { sha256: s.sha256, prev_sha256: s.prev_sha256 ?? null, committed_at: s.committed_at, commit_url: s.commit_url ?? null, n_games: s.n_games ?? 0, slate_date: s.slate_date } : null);
+
+  /** A team as a post names it: its city, the app's own short names for a few (CARD_NAME). */
+  const cities = async () => Object.fromEntries(Object.values(await teams()).map((t) => [t.abbreviation, CARD_NAME[t.abbreviation] ?? t.city ?? t.nickname]));
+  const sealFacts = (s) => ({ committed_at: s.committed_at, sha256: s.sha256, file: String(s.path ?? "").split("/").pop() || null, repo: repoOf(s.commit_url) });
+  /** A graded call as a tile and as a line: the pick's side of the final (the Ledger's `final` is away-home). */
+  const tileOf = (c) => ({ pick: c.pick, pct: Math.round(c.claimed_pct), correct: c.correct, game_date: c.game_date });
+  const viewOf = (c, cityOf) => {
+    const [away, home] = String(c.matchup ?? "").split(" @ ");
+    const [a, h] = String(c.final ?? "").split("-").map(Number);
+    const pickHome = c.pick === home, opp = pickHome ? away : home;
+    return { game_id: c.game_id, game_date: c.game_date, pick: c.pick, name: cityOf[c.pick] ?? c.pick, opp, oppName: cityOf[opp] ?? opp, home: pickHome, pct: c.claimed_pct, correct: c.correct, mine: pickHome ? h : a, theirs: pickHome ? a : h };
+  };
+  /**
+   * A morning post's night: its games, the Ledger's two snapshots and
+   * whether the Ledger has graded all of it (the hot run's rule). `plan` is
+   * set when there is nothing to draw yet: no games, or a night still open.
+   */
+  async function night(date, series) {
+    const [gs, ledger, list, cityOf] = await Promise.all([games(date), snapshot("ledger"), snapshot("ledger/calls"), cities()]);
+    const played = gs.filter((g) => g.status !== "postponed");
+    if (!played.length) return { plan: { empty: `no games on ${date}` } };
+    const base = { key: `${series}:${date}`, path: "/ledger/", expires: at(shift(date, 1), 20) };
+    const gameProof = played.map((g) => ({ id: g.id, status: g.status, tipUtc: g.tipUtc }));
+    const lastTip = played.map((g) => g.tipUtc).filter(Boolean).sort().pop();
+    // the older of the two snapshots: both must have seen the night
+    const seen = [ledger?.at, list?.at].map((x) => Date.parse(x ?? "")).sort((a, b) => a - b)[0];
+    const when = Number.isFinite(seen) ? new Date(seen).toISOString() : null;
+    const graded = played.every((g) => g.status === "final") && seen >= Date.parse(lastTip) + RULES.graded;
+    if (!graded) return { plan: { ...base, facts: null, proof: { games: gameProof, ledgerAt: when } } };
+    return { ledger, list, cityOf, base, gameProof, played, at: when };
+  }
 
   const plans = {
     /** Tonight: every game still ahead with its sealed number. */
@@ -500,6 +616,251 @@ export function facts(db, { runs } = {}) {
           repo: repoOf(S.list[0]?.commit_url),
         },
         proof: { games: gameProof, ledgerAt: ledger?.at ?? null, calls: check, trigger: h.trigger },
+      };
+    },
+
+    // ── the hit-led posts (2026-12) ──
+
+    /**
+     * Tonight's top call: the surest sealed number still ahead, beside the
+     * Ledger's whole record at its level (80, 70 or 60% "or higher") and the
+     * last ten calls there, misses included.
+     */
+    async topcall(date) {
+      const [gs, S, ledger, list, cityOf] = await Promise.all([games(date), seals(date), snapshot("ledger"), snapshot("ledger/calls"), cities()]);
+      if (!gs.length) return { empty: `no games on ${date}` };
+      const ahead = gs.filter((g) => g.status === "scheduled" && !g.preseason && S.byGame.has(g.id));
+      if (!ahead.length) return { empty: `no sealed number still ahead on ${date}` };
+      const fav = (g) => { const h = S.byGame.get(g.id).home; return Math.max(h, 1 - h); };
+      const g = [...ahead].sort((a, b) => fav(b) - fav(a) || a.tipUtc.localeCompare(b.tipUtc) || a.id.localeCompare(b.id))[0];
+      const held = S.byGame.get(g.id);
+      const pct = Math.round(fav(g) * 1000) / 10;
+      const level = levelOf(pct);
+      if (!level) return { empty: `no call at ${LEVELS.at(-1)}% or more on ${date}` };
+      const season = seasonOf(date);
+      const rec = ledger?.body?.season === season ? levelRecord(ledger.body, level) : null;
+      if (!rec || rec.right + rec.wrong < 10) return { empty: `the Ledger's record at ${level}% or more is too short to print` };
+      const before = seasonCalls(list?.body, shift(date, -1)).calls;
+      const home = held.home >= 0.5;
+      return {
+        key: `topcall:${date}`, path: g.path, expires: g.tipUtc,
+        facts: {
+          game: { pick: home ? g.homeAbbr : g.awayAbbr, name: cityOf[home ? g.homeAbbr : g.awayAbbr], opp: home ? g.awayAbbr : g.homeAbbr, oppName: cityOf[home ? g.awayAbbr : g.homeAbbr], home, pct, tipUtc: g.tipUtc },
+          games: ahead.length, level, record: rec, season,
+          tiles: before.filter((c) => c.claimed_pct >= level).slice(-10).map(tileOf),
+          through: before.at(-1)?.game_date ?? shift(date, -1),
+          seal: sealFacts(held.seal),
+        },
+        proof: { games: [{ id: g.id, status: g.status, tipUtc: g.tipUtc }], seal: held.seal, firstTip: g.tipUtc, ledgerAt: ledger?.at ?? null },
+      };
+    },
+
+    /**
+     * Tonight's three: the Solid card (the three surest calls, by the cards'
+     * fixed rule) from the free cards/<date> snapshot, the chance Clutch
+     * gives all three, and on how many nights this season all three won.
+     */
+    async three(date) {
+      const snap = await snapshot(`cards/${date}`);
+      const all = (snap?.body?.cards ?? []).filter((c) => TIERS.includes(c.tier));
+      const solid = all.find((c) => c.tier === "solid");
+      if (!solid) return { empty: `no three on ${date}` };
+      if (solid.locked || !Array.isArray(solid.legs) || solid.legs.length !== LEGS.solid) return { empty: "the three's legs aren't public" };
+      if (solid.status !== "pending") return { empty: `the three of ${date} is graded already` };
+      const [gs, S, cityOf, past] = await Promise.all([games(date), seals(date), cities(), db.get(`api_snapshots?select=key,cards:body->cards&tier=eq.free&key=like.${encodeURIComponent("cards/*")}`)]);
+      const byId = new Map(gs.map((g) => [g.id, g]));
+      const legGames = solid.legs.map((l) => byId.get(l.game_id));
+      if (legGames.some((g) => !g || g.status !== "scheduled")) return { empty: "a game of the three has tipped" };
+      const firstTip = solid.legs.map((l) => l.tip).filter(Boolean).sort()[0] ?? legGames.map((g) => g.tipUtc).sort()[0];
+      // the seal the three was built from, and the rule run again on its numbers (as the card hit does)
+      const holds = (s) => solid.legs.every((l) => {
+        const h = S.held.get(s.id)?.get(l.game_id);
+        return typeof h === "number" && Math.abs((l.home ? h : 1 - h) - l.chance) < 5e-5;
+      });
+      const before = S.list.filter((s) => holds(s) && Date.parse(s.committed_at) < Date.parse(firstTip));
+      const built = Date.parse(snap.body.built_at ?? "");
+      const seal = before.find((s) => Date.parse(s.committed_at) <= built + 120e3) ?? before.at(-1) ?? null;
+      const sealGames = seal ? [...S.held.get(seal.id)].map(([id, home]) => ({ g: byId.get(id), home })).filter((x) => x.g && !x.g.preseason)
+        .map(({ g, home }) => ({ id: g.id, tipUtc: g.tipUtc, homeAbbr: g.homeAbbr, awayAbbr: g.awayAbbr, home })) : [];
+      const again = (rebuildCards(sealGames).solid ?? []).join();
+      // every earlier night of the season with a graded three
+      const season = seasonOf(date);
+      const nights = (Array.isArray(past) ? past : [])
+        .map((r) => ({ date: String(r.key).slice("cards/".length), solid: (r.cards ?? []).find((c) => c.tier === "solid") }))
+        .filter((n) => /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.date < date && seasonOf(n.date) === season && ["won", "lost"].includes(n.solid?.status))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      return {
+        key: `three:${date}`, path: "/tonight/", expires: firstTip,
+        facts: {
+          legs: solid.legs.map((l) => ({ team: l.team, name: cityOf[l.team] ?? l.team, opp: l.opponent, oppName: cityOf[l.opponent] ?? l.opponent, home: !!l.home, chance: l.chance, tip: l.tip ?? byId.get(l.game_id).tipUtc })),
+          chance: solid.chance,
+          record: { won: nights.filter((n) => n.solid.status === "won").length, nights: nights.length },
+          last: nights.slice(-10).map((n) => n.solid.status === "won"),
+          others: all.filter((c) => c.tier !== "solid").map((c) => c.tier),
+          firstTip,
+          seal: seal ? sealFacts(seal) : null,
+        },
+        proof: {
+          games: legGames.map((g) => ({ id: g.id, status: g.status, tipUtc: g.tipUtc })), seal, firstTip, cardsAt: snap.at,
+          rule: seal && again !== solid.legs.map((l) => l.team).join() ? "the three doesn't rebuild from the seal by the rule" : null,
+          chance: Math.abs(solid.legs.reduce((p, l) => p * l.chance, 1) - solid.chance) < 5e-4 ? null : "the three's chance isn't its legs' product",
+        },
+      };
+    },
+
+    /**
+     * Called it: the morning after a call at 70% or more came in — the surest
+     * one that won, with its final, beside the Ledger's whole record at its
+     * level and the newest calls there (misses included), each checked
+     * against its seal. A night without one has no post.
+     */
+    async called(date) {
+      const n = await night(date, "called");
+      if (n.plan) return n.plan;
+      const { ledger, list, cityOf, base, gameProof } = n;
+      const { calls, season, since } = seasonCalls(list.body, date);
+      const won = calls.filter((c) => c.game_date === date && c.correct && c.claimed_pct >= 70).sort((a, b) => b.claimed_pct - a.claimed_pct || byTip(a, b));
+      if (!won.length) return { empty: `no call at 70% or more won on ${date}` };
+      const hero = won[0], level = levelOf(hero.claimed_pct);
+      const rec = ledger.body?.season === season ? levelRecord(ledger.body, level) : null;
+      if (!rec) return { empty: `the Ledger has no record at ${level}% or more` };
+      const at = calls.filter((c) => c.claimed_pct >= level);
+      const tiles = at.slice(-CALLED_TILES);
+      const S = await seals(tiles.map((c) => c.game_date).sort()[0] ?? date, date);
+      const check = sealChecks(tiles, S);
+      const mine = check.find((x) => x.game_id === hero.game_id);
+      // the bands and the list are one Ledger: when the list holds the whole season they agree (a call on a band's edge may sit either side)
+      const listed = { right: at.filter((c) => c.correct).length, wrong: at.filter((c) => !c.correct).length };
+      const off = since ? 0 : Math.abs(listed.right - rec.right) + Math.abs(listed.wrong - rec.wrong);
+      return {
+        ...base,
+        facts: {
+          hero: viewOf(hero, cityOf), level, record: rec, season, since: null, through: date,
+          also: won.length - 1,
+          tiles: tiles.map(tileOf),
+          sealed: { count: check.filter(sealedCall).length, of: check.length },
+          lead: mine?.firstLeadH > 0 ? Math.floor(mine.firstLeadH) : null,
+          repo: repoOf(S.list[0]?.commit_url),
+        },
+        proof: { games: gameProof, ledgerAt: n.at, calls: check, recordOff: off > 2 ? `the Ledger's bands say ${rec.right}–${rec.wrong} at ${level}%+, its list ${listed.right}–${listed.wrong}` : null },
+      };
+    },
+
+    /** Last night, hits first: every call with its final, the season's record and the record at 80% or higher. */
+    async hits(date) {
+      const n = await night(date, "hits");
+      if (n.plan) return n.plan;
+      const { ledger, list, cityOf, base, gameProof } = n;
+      const { calls, season } = seasonCalls(list.body, date);
+      const mine = calls.filter((c) => c.game_date === date);
+      if (!mine.length) return { empty: `nothing graded for ${date}` };
+      const S = await seals(date);
+      const check = sealChecks(mine, S);
+      const L = ledger.body ?? {};
+      const whole = L.season === season && typeof L.correct === "number" && typeof L.total_calls === "number" && L.total_calls >= mine.length;
+      const right = calls.filter((c) => c.correct).length;
+      const order = (a, b) => Number(b.correct) - Number(a.correct) || b.claimed_pct - a.claimed_pct || byTip(a, b);
+      return {
+        ...base,
+        facts: {
+          calls: [...mine].sort(order).map((c) => viewOf(c, cityOf)),
+          right: mine.filter((c) => c.correct).length, total: mine.length,
+          season: whole ? { right: L.correct, wrong: L.total_calls - L.correct } : { right, wrong: calls.length - right },
+          top: whole ? levelRecord(L, 80) : null,
+          sealed: { count: check.filter(sealedCall).length, of: check.length },
+          seasonLabel: season, through: date,
+          repo: repoOf(S.list[0]?.commit_url),
+        },
+        proof: { games: gameProof, ledgerAt: n.at, calls: check },
+      };
+    },
+
+    /**
+     * Called the score: a final where the projection (made before tip, the
+     * app's own rounding) landed within SCORE_WITHIN points of both teams and
+     * the Ledger's call was right. The closest one of the night; most nights
+     * have none.
+     */
+    async score(date) {
+      const n = await night(date, "score");
+      if (n.plan) return n.plan;
+      const { ledger, list, cityOf, base, gameProof, played } = n;
+      const { calls } = seasonCalls(list.body, date);
+      const callOf = new Map(calls.filter((c) => c.game_date === date).map((c) => [c.game_id, c]));
+      const finals = played.filter((g) => !g.preseason && g.homeScore != null && g.awayScore != null && callOf.get(g.id)?.correct);
+      const read = await Promise.all(finals.map((g) => db.rpc("game_projection", { p_game_id: g.id }).catch(() => null)));
+      const close = finals.map((g, i) => {
+        const p = read[i];
+        if (!p || p.graded !== true || typeof p.home_margin !== "number" || typeof p.total !== "number") return null;
+        const s = projectedScore(p.home_margin, p.total);
+        const off = [Math.abs(s.home - g.homeScore), Math.abs(s.away - g.awayScore)];
+        if (Math.max(...off) > SCORE_WITHIN || (s.home > s.away) !== (g.homeScore > g.awayScore)) return null;
+        return { g, p, s, off: off[0] + off[1] };
+      }).filter(Boolean).sort((a, b) => a.off - b.off || a.g.tipUtc.localeCompare(b.g.tipUtc));
+      if (!close.length) return { empty: `no projected score within ${SCORE_WITHIN} points on ${date}` };
+      const { g, p, s } = close[0];
+      const call = callOf.get(g.id);
+      const S = await seals(date);
+      const check = sealChecks([call], S);
+      const side = (home) => ({ abbr: home ? g.homeAbbr : g.awayAbbr, name: cityOf[home ? g.homeAbbr : g.awayAbbr], proj: home ? s.home : s.away, final: home ? g.homeScore : g.awayScore });
+      const homeWon = g.homeScore > g.awayScore;
+      const lead = (Date.parse(g.tipUtc) - Date.parse(p.generated_at)) / 3600e3;
+      const mae = ledger.body?.projections?.score_mae;
+      return {
+        ...base, path: g.path,
+        facts: {
+          win: side(homeWon), lose: side(!homeWon), pct: call.claimed_pct,
+          leadH: lead >= 1 ? Math.floor(lead) : null,
+          typical: typeof mae === "number" && (ledger.body.projections.n ?? 0) >= 50 ? mae : null,
+        },
+        proof: { games: gameProof, ledgerAt: n.at, calls: check, projection: { generated_at: p.generated_at ?? null, tip: g.tipUtc, graded: p.graded === true } },
+      };
+    },
+
+    /**
+     * A team's record: the morning Clutch's right calls in one team's games
+     * pass a multiple of TEAM_MARK (from TEAM_MIN on, at TEAM_RATE or better).
+     * The best such team of the night; its games as tiles, misses included.
+     */
+    async team(date) {
+      const n = await night(date, "team");
+      if (n.plan) return n.plan;
+      const { list, cityOf, base, gameProof } = n;
+      const { calls, season, since } = seasonCalls(list.body, date);
+      const sides = (c) => String(c.matchup ?? "").split(" @ ");
+      const marks = [];
+      for (const c of calls.filter((x) => x.game_date === date && x.correct)) {
+        for (const abbr of sides(c)) {
+          const mine = calls.filter((x) => sides(x).includes(abbr));
+          const right = mine.filter((x) => x.correct).length;
+          if (right >= TEAM_MIN && right % TEAM_MARK === 0 && right / mine.length >= TEAM_RATE) marks.push({ abbr, mine, right, last: c });
+        }
+      }
+      marks.sort((a, b) => b.right / b.mine.length - a.right / a.mine.length || b.right - a.right || a.abbr.localeCompare(b.abbr));
+      const m = marks[0];
+      if (!m) return { empty: `no team's record passed a mark on ${date}` };
+      const T = await teams();
+      const row = Object.values(T).find((t) => t.abbreviation === m.abbr);
+      const tiles = m.mine.slice(-TEAM_TILES);
+      const [S, ahead] = await Promise.all([
+        seals(tiles.map((c) => c.game_date).sort()[0] ?? date, date),
+        row ? db.get(`games?select=id,game_date,game_time_utc,status,home_team_id,away_team_id&or=${encodeURIComponent(`(home_team_id.eq.${row.id},away_team_id.eq.${row.id})`)}&game_date=gt.${date}&order=game_date,game_time_utc&limit=4`) : [],
+      ]);
+      const check = sealChecks(tiles, S);
+      const up = ahead.find((g) => normalizeStatus(g.status) === "scheduled" && T[g.home_team_id] && T[g.away_team_id]);
+      return {
+        ...base, key: `team:${date}:${m.abbr}`,
+        facts: {
+          team: m.abbr, nick: row?.nickname ?? m.abbr, record: { right: m.right, wrong: m.mine.length - m.right },
+          season, since, through: date,
+          last: viewOf(m.last, cityOf),
+          tiles: tiles.map((c) => ({ opp: sides(c).find((x) => x !== m.abbr) ?? "", pct: Math.round(c.claimed_pct), correct: c.correct })),
+          tilesFor: m.mine.length,
+          next: up ? { matchup: `${T[up.away_team_id].abbreviation} @ ${T[up.home_team_id].abbreviation}`, date: up.game_date } : null,
+          sealed: { count: check.filter(sealedCall).length, of: check.length },
+          repo: repoOf(S.list[0]?.commit_url),
+        },
+        proof: { games: gameProof, ledgerAt: n.at, calls: check },
       };
     },
   };
