@@ -120,13 +120,13 @@ export function cardNight(r, edit = (cards) => cards) {
  * Cleveland at Atlanta shown at 80% (right), and with `miss` Portland at 76%
  * (it lost 103–124 to Memphis). Changes rows() in place.
  */
-export function hotNights(r, { right = 9, miss = false } = {}) {
+export function hotNights(r, { right = 9, miss = false, matchup = "NYK @ PHI", pick = "PHI" } = {}) {
   const calls = r.snapshots["ledger/calls"].body.calls;
   const nights = ["2026-10-26", "2026-10-27", "2026-10-28"];
   for (let k = 0; k < right; k++) {
     const d = nights[k % 3], pct = 76 + (k % 10);
     const game_id = id(300 + k), tip_utc = `${d}T23:${String(k).padStart(2, "0")}:00+00:00`;
-    calls.push({ game_id, game_date: d, matchup: "NYK @ PHI", pick: "PHI", claimed_pct: pct, correct: true, final: "99-110", tip_utc, season: "2026-27", season_type: "Regular Season" });
+    calls.push({ game_id, game_date: d, matchup, pick, claimed_pct: pct, correct: true, final: "99-110", tip_utc, season: "2026-27", season_type: "Regular Season" });
     r.receipt_games.push({ receipt_id: 300 + nights.indexOf(d), game_id, home_win_prob: pct / 100 });
   }
   nights.forEach((d, i) => r.receipts.push({ id: 300 + i, kind: "seal", slate_date: d, sha256: hex("7"), prev_sha256: hex("6"), committed_at: `${d}T14:00:00+00:00`, n_games: 3, commit_url: "https://github.com/uguraltunbas/clutch-receipts/commit/cccc" }));
@@ -157,8 +157,14 @@ export function fakeDb(r = rows()) {
       switch (table) {
         case "teams":
           return r.teams;
-        case "games":
-          return r.games.filter((g) => g.game_date === eq("game_date")).sort((a, b) => a.game_time_utc.localeCompare(b.game_time_utc));
+        case "games": {
+          const dates = q.getAll("game_date"), of = (op) => dates.find((x) => x.startsWith(`${op}.`))?.slice(op.length + 1);
+          const team = q.get("or")?.match(/home_team_id\.eq\.([\w-]+)/)?.[1];
+          return r.games
+            .filter((g) => (of("eq") ? g.game_date === of("eq") : (!of("gt") || g.game_date > of("gt")) && (!of("gte") || g.game_date >= of("gte")) && (!of("lte") || g.game_date <= of("lte"))))
+            .filter((g) => !team || g.home_team_id === team || g.away_team_id === team)
+            .sort((a, b) => a.game_date.localeCompare(b.game_date) || a.game_time_utc.localeCompare(b.game_time_utc));
+        }
         case "receipts": {
           const range = q.getAll("slate_date");
           const lo = range.find((x) => x.startsWith("gte."))?.slice(4), hi = range.find((x) => x.startsWith("lte."))?.slice(4);
@@ -171,12 +177,20 @@ export function fakeDb(r = rows()) {
           return r.receipt_games.filter((x) => ids.includes(x.receipt_id));
         }
         case "api_snapshots": {
+          const like = q.get("key")?.match(/^like\.(.*)\*$/)?.[1];
+          if (like != null) return Object.keys(r.snapshots).filter((k) => k.startsWith(like)).map((k) => ({ key: k, cards: r.snapshots[k].body.cards }));
           const k = eq("key");
           return r.snapshots[k] ? [{ key: k, computed_at: r.snapshots[k].at, body: r.snapshots[k].body }] : [];
         }
         default:
           throw new Error(`no table ${table}`);
       }
+    },
+    /** game_projection: what the test put in r.projections, or null (no projection, or not final). */
+    async rpc(name, body) {
+      asked.push(`rpc/${name}`);
+      if (name !== "game_projection") throw new Error(`no function ${name}`);
+      return r.projections?.[body.p_game_id] ?? null;
     },
   };
 }
@@ -187,3 +201,36 @@ export const fakeRuns = (game_id = G.nykPhi, computed_at = "2026-10-30T19:02:30Z
   for (let i = 0; i < 2000; i++) winners += (i * 37) % 100 < 44 ? "H" : "A";
   return { game_id, runs: 2000, winners, ot_runs: 41, computed_at };
 };
+
+/**
+ * The free `ledger` snapshot beside the calls: the season's count and its
+ * reliability bands, counted from the list itself (so the two agree, as they
+ * do in production), and the projection's average miss.
+ */
+export function withLedger(r, at = r.snapshots["ledger/calls"].at) {
+  const calls = r.snapshots["ledger/calls"].body.calls.filter((c) => c.season === "2026-27" && c.season_type !== "Preseason");
+  const band = (lo, hi) => {
+    const xs = calls.filter((c) => c.claimed_pct >= lo && c.claimed_pct < hi);
+    return { lo: lo / 100, hi: Math.min(hi, 100) / 100, bucket: `${lo}-${Math.min(hi, 100)}%`, n: xs.length, hits: xs.filter((c) => c.correct).length, claimed_pct: xs.length ? Math.round((xs.reduce((a, c) => a + c.claimed_pct, 0) / xs.length) * 10) / 10 : 0 };
+  };
+  r.snapshots.ledger = { at, body: { season: "2026-27", total_calls: calls.length, correct: calls.filter((c) => c.correct).length, calibration: [band(50, 60), band(60, 70), band(70, 80), band(80, 101)], projections: { n: 120, score_mae: 9.6 } } };
+  return r;
+}
+
+/**
+ * Tonight's three: the Solid card of TODAY's three sealed games (Cleveland
+ * 65.9%, New York 55.4%, Charlotte 51.1%, by the rule from seal 21), pending,
+ * and CARD_NIGHT's three (all won) as the one earlier night.
+ */
+export function threeNight(r, edit = (card) => card) {
+  cardNight(r);
+  const leg = (game_id, team, opponent, home, chance, tip) => ({ game_id, team, team_id: `t-${team}`, opponent, home, chance, tip });
+  const legs = [
+    leg(G.atlCle, "CLE", "ATL", true, 0.6586, "2026-10-31T00:00:00+00:00"),
+    leg(G.nykPhi, "NYK", "PHI", false, 0.5544, "2026-10-30T23:00:00+00:00"),
+    leg(G.chaWas, "CHA", "WAS", false, 0.5108, "2026-10-30T23:30:00+00:00"),
+  ];
+  const solid = edit({ tier: "solid", status: "pending", locked: false, leg_count: 3, chance: Math.round(legs.reduce((a, l) => a * l.chance, 1) * 1e4) / 1e4, legs });
+  r.snapshots[`cards/${TODAY}`] = { at: "2026-10-30T19:03:10Z", body: { date: TODAY, built_at: "2026-10-30T19:03:00Z", rule: "v1", cards: [solid] } };
+  return r;
+}

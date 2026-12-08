@@ -10,12 +10,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { facts, gotnRuns, hotRun, jointChance, mondayOf, movedInput, rebuildCards, sealedCall, slugOf } from "../facts.mjs";
+import { facts, gotnRuns, hotRun, jointChance, levelOf, levelRecord, mondayOf, movedInput, projectedScore, rebuildCards, roundHalfEven, sealedCall, seasonCalls, SERIES, slugOf } from "../facts.mjs";
 import { fresh, RULES, sealed, words } from "../checks.mjs";
 import { radar } from "../ingest.mjs";
 import { readInputs, run } from "../make.mjs";
 import { bettingWordsIn } from "../../site-src/lib/betting.mjs";
-import { CARD_NIGHT, cardNight, fakeDb, fakeRuns, G, hotNights, LAST_NIGHT, NOW, rows, TODAY, weekSeals } from "./fixture.mjs";
+import { CARD_NIGHT, cardNight, fakeDb, fakeRuns, G, hotNights, LAST_NIGHT, NOW, rows, threeNight, TODAY, weekSeals, withLedger } from "./fixture.mjs";
 
 const F = (r = rows(), runs = async () => fakeRuns()) => facts(fakeDb(r), { runs });
 const H = 3600e3;
@@ -478,12 +478,169 @@ test("a dry run draws and checks, keeps the files, and sends nothing", async () 
   assert.equal(JSON.parse(readFileSync(join(out, "receipts.json"), "utf8")).meta.title, "receipts");
 });
 
+// ── the hit-led posts (2026-12) ──
+
+/** Last night with scores, a run of right calls before it, and the Ledger's bands counted from the list. */
+const hitNight = (o = {}) => {
+  const r = hotNights(rows(), { right: 9, ...o });
+  Object.assign(r.games.find((g) => g.id === G.cleAtl), { home_score: 114, away_score: 111 });
+  Object.assign(r.games.find((g) => g.id === G.memPor), { home_score: 103, away_score: 124 });
+  return withLedger(r);
+};
+const AFTER = Date.parse("2026-10-30T13:00:00Z"); // the recap batch the morning after LAST_NIGHT
+
+test("a record is the Ledger's own bands at a level or higher; the projected score rounds as the app does", () => {
+  assert.deepEqual([levelOf(88.2), levelOf(80), levelOf(79.9), levelOf(65), levelOf(59.9)], [80, 80, 70, 60, null]);
+  const ledger = { calibration: [{ lo: 0.5, n: 99, hits: 56, claimed_pct: 54.9 }, { lo: 0.6, n: 92, hits: 57, claimed_pct: 64.4 }, { lo: 0.7, n: 86, hits: 60, claimed_pct: 74.9 }, { lo: 0.8, n: 61, hits: 55, claimed_pct: 85 }] };
+  assert.deepEqual(levelRecord(ledger, 80), { level: 80, right: 55, wrong: 6, said: 85, won: 90.2 });
+  assert.deepEqual([levelRecord(ledger, 70).right, levelRecord(ledger, 70).wrong], [115, 32]);
+  assert.deepEqual([levelRecord(ledger, 60).right, levelRecord(ledger, 60).wrong], [172, 67]);
+  assert.equal(levelRecord({}, 80), null);
+  assert.deepEqual([roundHalfEven(110.5), roundHalfEven(111.5), roundHalfEven(110.4)], [110, 112, 110]);
+  assert.deepEqual(projectedScore(11, 230), { home: 120, away: 110 }); // 120.5 and 109.5, half to even
+  assert.deepEqual(projectedScore(0, 220), { home: 111, away: 110 }, "never a tie: the favoured side keeps the point");
+  const cut = seasonCalls({ total: 900, calls: [{ season: "2026-27", game_date: "2026-10-28", claimed_pct: 60, correct: true, tip_utc: "x" }, { season: "2026-27", game_date: "2026-10-29", claimed_pct: 60, correct: true, tip_utc: "y" }] }, "2026-10-29");
+  assert.deepEqual([cut.since, cut.calls.length], ["2026-10-29", 1], "a cut list counts from its first whole night");
+});
+
+test("tonight's top call: the surest sealed number ahead, the Ledger's record at its level, the last ten there", async () => {
+  const p = await F(hitNight()).plan("topcall", TODAY);
+  assert.equal(p.key, `topcall:${TODAY}`);
+  assert.equal(p.path, `/games/${TODAY}/atl-at-cle/`);
+  assert.equal(p.expires, "2026-10-31T00:00:00+00:00");
+  assert.deepEqual(p.facts.game, { pick: "CLE", name: "Cleveland", opp: "ATL", oppName: "Atlanta", home: true, pct: 65.9, tipUtc: "2026-10-31T00:00:00+00:00" });
+  assert.equal(p.facts.level, 60);
+  assert.equal(p.facts.record.right + p.facts.record.wrong, p.facts.record.right + 2 + 1, "every call at 60% or more, the misses in the count");
+  assert.equal(p.facts.tiles.length, 10);
+  assert.equal(p.facts.through, LAST_NIGHT);
+  assert.deepEqual([fresh(p, NOW).ok, sealed(p).ok], [true, true]);
+  assert.equal(fresh(p, Date.parse("2026-10-30T23:50:00Z")).late, true);
+  // nothing at 60% or more, or no record to print: no post
+  const low = hitNight();
+  for (const g of low.receipt_games.filter((x) => x.game_id === G.atlCle)) g.home_win_prob = 0.55;
+  assert.match((await F(low).plan("topcall", TODAY)).empty, /no call at 60% or more/);
+  const bare = hitNight();
+  delete bare.snapshots.ledger;
+  assert.match((await F(bare).plan("topcall", TODAY)).empty, /too short to print/);
+});
+
+test("tonight's three: the Solid card while it is pending, built from one seal by the rule; how the last nights went", async () => {
+  const p = await F(threeNight(rows())).plan("three", TODAY);
+  assert.equal(p.key, `three:${TODAY}`);
+  assert.equal(p.path, "/tonight/");
+  assert.equal(p.expires, "2026-10-30T23:00:00+00:00", "the first of the three tips");
+  assert.deepEqual(p.facts.legs.map((l) => [l.team, l.name, l.opp, l.home, l.chance]), [["CLE", "Cleveland", "ATL", true, 0.6586], ["NYK", "New York", "PHI", false, 0.5544], ["CHA", "Charlotte", "WAS", false, 0.5108]]);
+  assert.deepEqual(p.facts.record, { won: 1, nights: 1, legsWon: 3, legs: 3 });
+  assert.deepEqual(p.facts.last, [3]);
+  assert.equal(p.proof.seal.id, 21);
+  assert.deepEqual([fresh(p, NOW).ok, sealed(p).ok], [true, true]);
+  // a three that isn't the rule's, or whose chance isn't its legs' product, fails sealed
+  const other = await F(threeNight(rows(), (c) => ({ ...c, chance: 0.5 }))).plan("three", TODAY);
+  assert.match(sealed(other).note, /chance isn't its legs' product/);
+  // graded already, or shut: nothing to post
+  assert.match((await F(threeNight(rows(), (c) => ({ ...c, status: "won" }))).plan("three", TODAY)).empty, /graded already/);
+  assert.match((await F(threeNight(rows(), (c) => ({ ...c, locked: true }))).plan("three", TODAY)).empty, /aren't public/);
+  assert.match((await F(rows()).plan("three", TODAY)).empty, /no three/);
+});
+
+test("called it: the surest call that won, the Ledger's record at its level, the newest calls there each against its seal", async () => {
+  const p = await F(hitNight()).plan("called", LAST_NIGHT);
+  assert.equal(p.key, `called:${LAST_NIGHT}`);
+  assert.deepEqual([p.facts.hero.pick, p.facts.hero.name, p.facts.hero.oppName, p.facts.hero.mine, p.facts.hero.theirs, p.facts.hero.home], ["ATL", "Atlanta", "Cleveland", 114, 111, true]);
+  assert.equal(p.facts.level, 80);
+  assert.deepEqual([p.facts.record.right, p.facts.record.wrong], [6, 0]);
+  assert.equal(p.facts.tiles.at(-1).pick, "ATL");
+  assert.deepEqual(p.facts.sealed, { count: 6, of: 6 });
+  assert.equal(p.proof.recordOff, null);
+  assert.deepEqual([fresh(p, AFTER).ok, sealed(p).ok], [true, true]);
+  // the bands and the list far apart: held back
+  const off = hitNight();
+  off.snapshots.ledger.body.calibration.at(-1).n += 5;
+  assert.match(fresh(await F(off).plan("called", LAST_NIGHT), AFTER).note, /bands say 6–5 at 80%\+, its list 6–0/);
+  // no call at 70% or more won: no post; an ungraded night waits
+  const none = withLedger(rows());
+  assert.match((await F(none).plan("called", LAST_NIGHT)).empty, /no call at 70% or more won/);
+  const early = hitNight();
+  early.snapshots.ledger.at = early.snapshots["ledger/calls"].at = "2026-10-30T03:00:00Z";
+  const w = await F(early).plan("called", LAST_NIGHT);
+  assert.equal(w.facts, null);
+  assert.equal(fresh(w, AFTER).wait, true);
+});
+
+test("the night's hits: every call with its final, hits first; the season's count is the Ledger's", async () => {
+  const p = await F(hitNight({ miss: true })).plan("hits", LAST_NIGHT);
+  assert.deepEqual(p.facts.calls.map((c) => [c.pick, c.correct, c.mine, c.theirs, c.opp]), [["ATL", true, 114, 111, "CLE"], ["POR", false, 103, 124, "MEM"]]);
+  assert.deepEqual([p.facts.right, p.facts.total], [1, 2]);
+  assert.equal(p.facts.season.right + p.facts.season.wrong, p.proof.calls.length + 9 + 10);
+  assert.deepEqual(p.facts.sealed, { count: 2, of: 2 });
+  assert.deepEqual([fresh(p, AFTER).ok, sealed(p).ok], [true, true]);
+  // a call whose seal came after the tip fails sealed
+  const late = hitNight();
+  late.receipts.find((x) => x.id === 10).committed_at = "2026-10-29T23:30:00+00:00";
+  assert.equal(sealed(await F(late).plan("hits", LAST_NIGHT)).ok, false);
+});
+
+test("called the score: within two points of both teams, the winner called, the projection made before tip", async () => {
+  const r = hitNight();
+  r.projections = { [G.cleAtl]: { home_margin: 3.4, total: 224.2, generated_at: "2026-10-29T15:00:00Z", graded: true }, [G.memPor]: { home_margin: -21, total: 227, generated_at: "2026-10-29T15:00:00Z", graded: true } };
+  const p = await F(r).plan("score", LAST_NIGHT);
+  assert.equal(p.key, `score:${LAST_NIGHT}`);
+  assert.equal(p.path, `/games/${LAST_NIGHT}/cle-at-atl/`);
+  assert.deepEqual(p.facts.win, { abbr: "ATL", name: "Atlanta", proj: 114, final: 114 });
+  assert.deepEqual(p.facts.lose, { abbr: "CLE", name: "Cleveland", proj: 110, final: 111 });
+  assert.deepEqual([p.facts.leadH, p.facts.typical], [8, 9.6]);
+  assert.deepEqual([fresh(p, AFTER).ok, sealed(p).ok], [true, true]);
+  // the score landed in Portland too, but the Ledger's call there missed: it is never the post
+  assert.ok(!JSON.stringify(p.facts).includes("POR"));
+  // three points off, or a projection after the tip: no post, or held back
+  r.projections[G.cleAtl].total = 231;
+  assert.match((await F(r).plan("score", LAST_NIGHT)).empty, /no projected score within 2 points/);
+  r.projections[G.cleAtl] = { home_margin: 3.4, total: 224.2, generated_at: "2026-10-29T23:30:00Z", graded: false };
+  assert.match((await F(r).plan("score", LAST_NIGHT)).empty, /no projected score/, "an ungraded projection isn't a candidate");
+});
+
+test("a team's record: the morning its right calls pass a multiple of five, at 75% or better; the next game named", async () => {
+  const p = await F(hitNight({ right: 14, matchup: "CLE @ ATL", pick: "ATL" })).plan("team", LAST_NIGHT);
+  assert.equal(p.key, `team:${LAST_NIGHT}:ATL`);
+  assert.deepEqual([p.facts.team, p.facts.nick, p.facts.record], ["ATL", "Hawks", { right: 15, wrong: 0 }]);
+  assert.equal(p.facts.tiles.length, 15);
+  assert.deepEqual(p.facts.tiles.at(-1), { opp: "CLE", pct: 80, correct: true });
+  assert.deepEqual(p.facts.next, { matchup: "ATL @ CLE", date: TODAY });
+  assert.deepEqual([fresh(p, AFTER).ok, sealed(p).ok], [true, true]);
+  assert.match((await F(hitNight({ right: 13, matchup: "CLE @ ATL", pick: "ATL" })).plan("team", LAST_NIGHT)).empty, /no team's record passed a mark/);
+});
+
+test("the hit-led captions: the hit first, the record with it; no sportsbook word, no 100%", async () => {
+  await import("../paper.js");
+  await import("../hits.js");
+  const Hs = globalThis.ClutchHits;
+  const r = hitNight({ right: 14, matchup: "CLE @ ATL", pick: "ATL" });
+  r.projections = { [G.cleAtl]: { home_margin: 3.4, total: 224.2, generated_at: "2026-10-29T15:00:00Z", graded: true } };
+  const plans = [await F(hitNight()).plan("topcall", TODAY), await F(threeNight(rows())).plan("three", TODAY), await F(hitNight()).plan("called", LAST_NIGHT), await F(hitNight({ miss: true })).plan("hits", LAST_NIGHT), await F(r).plan("score", LAST_NIGHT), await F(r).plan("team", LAST_NIGHT)];
+  for (const p of plans) {
+    assert.ok(p.facts, `${p.series}: ${p.empty}`);
+    const c = Hs[`${p.series}Caption`](p.date, p.facts, 250), title = Hs[`${p.series}Title`](p.facts);
+    assert.ok(c.short.length > 20 && globalThis.ClutchPaper.xLength(c.short) <= 250, `${p.series}: ${c.short.length}`);
+    assert.ok(title.length > 3 && title.length <= 60, `${p.series}: ${title}`);
+    assert.deepEqual(bettingWordsIn(`${c.short}\n${c.long}\n${title}`), [], p.series);
+    assert.doesNotMatch(`${c.short}\n${c.long}`, /100%|guarantee|sure thing|can't lose/i, p.series);
+  }
+  const text = (i) => Hs[`${plans[i].series}Caption`](plans[i].date, plans[i].facts, 250).short;
+  assert.match(text(0), /^Tonight's top call: Cleveland 66% vs Atlanta\. Sealed 3:02 PM ET, before tip\.\n\nEvery time Clutch has said 60% or higher this season: \d+–\d+\./);
+  assert.match(text(1), /^Tonight's three from Clutch, sealed 3:02 PM ET:\nCleveland 66% vs ATL\nNew York 55% at PHI\nCharlotte 51% at WAS\n\nAll three: 19% by its own numbers\./);
+  assert.match(text(2), /^Called it: Clutch gave Atlanta 80% before tip\. Atlanta won 114–111\.\n\nAt 80% or higher this season: 6–0\./);
+  assert.match(text(3), /^Clutch went 1 of 2 last night\.\n\n✓ Atlanta 80%\n\nSeason: \d+–\d+\. Every call sealed before tip; the misses stay up\.$/);
+  assert.match(text(4), /^Clutch projected Atlanta 114, Cleveland 110\. Final: 114–111\.\n\nOff by 0 and 1\./);
+  assert.match(text(5), /^Clutch on Hawks games this season: 15–0\.\n\nLast night made it 15: Atlanta 80%, won 114–111\.\n\nNext: ATL @ CLE, Fri, Oct 30\./);
+  assert.deepEqual(SERIES.slice(-6), ["topcall", "three", "called", "hits", "score", "team"]);
+});
+
 // ── the drawing (needs Chrome: macOS's, or CHROME_PATH on the runner) ──
 
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const noChrome = !existsSync(CHROME) && "no Chrome on this machine";
 
-test("every post draws the same picture twice, reads every word it drew, and none is a sportsbook word", { skip: noChrome, timeout: 120e3 }, async () => {
+test("every post draws the same picture twice, reads every word it drew, and none is a sportsbook word", { skip: noChrome, timeout: 300e3 }, async () => {
   const { session, open, evalOrThrow, shot } = await import("../../desk-src/render.mjs");
   const r = rows();
   r.receipts.push(...weekSeals());
@@ -509,6 +666,29 @@ test("every post draws the same picture twice, reads every word it drew, and non
       const c = await frame(p, "reel", 2.5), d = await frame(p, "reel", 2.5);
       assert.ok(c.made.duration >= 10, `${p.series}: a ${c.made.duration}s video`);
       assert.ok(c.png.equals(d.png), `${p.series}: the video's frame at 2.5s drew differently twice`);
+    }
+    // the hit-led posts: the same, and each video opens on its headline and closes on the end card
+    const tr = hotNights(rows(), { right: 14, matchup: "CLE @ ATL", pick: "ATL" });
+    Object.assign(tr.games.find((g) => g.id === G.cleAtl), { home_score: 114, away_score: 111 });
+    Object.assign(tr.games.find((g) => g.id === G.memPor), { home_score: 103, away_score: 124 });
+    withLedger(tr);
+    tr.projections = { [G.cleAtl]: { home_margin: 3.4, total: 224.2, generated_at: "2026-10-29T15:00:00Z", graded: true } };
+    threeNight(tr);
+    const hitLed = [await F(tr).plan("topcall", TODAY), await F(tr).plan("three", TODAY), await F(tr).plan("called", LAST_NIGHT), await F(tr).plan("hits", LAST_NIGHT), await F(tr).plan("score", LAST_NIGHT), await F(tr).plan("team", LAST_NIGHT)];
+    for (const p of hitLed) {
+      assert.ok(p.facts, `${p.series}: ${p.empty}`);
+      const a = await frame(p, "still", 0), b = await frame(p, "still", 0);
+      assert.ok(a.png.equals(b.png), `${p.series}: the still drew differently twice`);
+      assert.ok(a.made.caption.short.length > 0 && a.made.title, `${p.series}: no caption or title`);
+      assert.ok(a.lint.words.length > 8, `${p.series}: drew almost nothing`);
+      assert.deepEqual([a.lint.drawn, a.lint.caption], [[], []], `${p.series}: ${a.lint.drawn} ${a.lint.caption}`);
+      const first = await frame(p, "reel", 0), mid = await frame(p, "reel", 3), mid2 = await frame(p, "reel", 3);
+      assert.ok(first.made.duration >= 8 && first.made.duration <= 16, `${p.series}: a ${first.made.duration}s video`);
+      assert.ok(first.lint.words.length > 3, `${p.series}: the video's first frame is empty (it is the thumbnail)`);
+      assert.ok(mid.png.equals(mid2.png), `${p.series}: the video's frame at 3s drew differently twice`);
+      const end = await frame(p, "reel", first.made.duration - 0.2);
+      assert.ok(end.lint.words.includes("FREE · CLUTCHLEDGER.COM"), `${p.series}: no end card`);
+      assert.deepEqual(end.lint.drawn, [], `${p.series}: ${end.lint.drawn}`);
     }
     const m = plans[3];
     const planted = await frame(m, "still", 0, { moved: { ...m.facts.moved, player: "Parlay Jones" } });
