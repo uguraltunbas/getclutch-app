@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       series:
-        description: "tonight,gotn · receipts,cardhit,hotrun · receipts,week,cardhit,hotrun · moved"
+        description: "topcall,three,gotn · called,hits,score,team,cardhit (+week) · moved · tonight,receipts,hotrun"
         required: true
         type: string
       date:

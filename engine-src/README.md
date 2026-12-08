@@ -13,6 +13,12 @@ Telegram with [Publish] and [Skip] before anything is posted.
 | The week | Mondays | last week's graded calls |
 | Card hit | the morning after a card won | the free `cards/<date>` snapshot: the won cards, each leg's final, the morning seal they were built from |
 | Hot run | the morning the run at 75%+ passes a round mark, or breaks | the Ledger's calls shown at 75% or more this season, each checked against its seal |
+| Top call | before tip | the surest sealed number still ahead, the Ledger's whole record at its level (80, 70 or 60% "or higher", from the free `ledger` snapshot's bands) and the last ten calls there |
+| Tonight's three | before tip | the free `cards/<date>` snapshot's Solid card (the three surest calls, one fixed rule), the chance of all three, how the three's calls went over the last nights |
+| Called it | the morning after a call at 70%+ came in | the surest call that won with its final, the record at its level, the newest calls there (misses included), each against its seal |
+| The night's hits | the morning after | every call with its final, hits first; the season's record and the record at 80%+ |
+| Called the score | the morning a projection landed within 2 points of both teams and the winner was called | `game_projection` (answers anyone once a game is final), rounded as the app rounds |
+| Team record | the morning the right calls in one team's games pass a multiple of 5 (15+, 75%+) | the Ledger's calls in that team's games, as tiles; its next game |
 
 Each post is a 4:5 still (JPEG) and a 9:16 video (H.264, no sound), with
 three checks: no sportsbook word drawn or written, the facts are from today,
@@ -33,3 +39,13 @@ Run locally, sending nothing: `SUPABASE_ANON_KEY=… node engine-src/make.mjs --
 Tests: `node --test engine-src/test/*.test.mjs` (the drawing tests need Chrome).
 
 Fonts: `desk-src/fonts` — SIL Open Font License.
+
+## The hit-led posts (2026-12)
+
+`hits.js` draws the six rows above with `paper.js`'s pen. They lead with what came in and always
+print the whole record beside it: the misses are in every count and on every row of tiles. Each
+video is its own 9:16 page (not the still centred in one): the first frame already carries the
+headline, because a silent autoplay's thumbnail is its hook, and the last 2.6 s are an end card
+with where to get it. In Telegram the files carry the public caption only; the checks and the
+buttons come as a separate message (the radar's `flow.mjs`), so nothing internal travels when the
+file is shared.
