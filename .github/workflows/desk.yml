@@ -42,7 +42,8 @@ jobs:
         with:
           node-version: 22
       - name: ffmpeg
-        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+        timeout-minutes: 12 # 10–30 s on a normal day; a slow mirror gets one more try (.github/scripts/ffmpeg.sh)
+        run: bash .github/scripts/ffmpeg.sh
       - name: Site
         run: |
           mkdir -p _site

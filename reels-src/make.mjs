@@ -30,6 +30,7 @@
 
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,12 +80,29 @@ export function readInputs(argv = process.argv.slice(2), env = process.env) {
 }
 
 /**
+ * How long each address of a host gets to answer a connection. Node 22 gives
+ * it 250 ms, then moves on to the host's next address and reports the first
+ * one's ETIMEDOUT when none is left. A runner has no IPv6, so api.telegram.org
+ * has one address that counts, and from a runner an ocean away it does not
+ * always answer inside 250 ms: on 2026-12-09 sendVideo failed "ETIMEDOUT"
+ * three times in two seconds and the graded reel was lost (the same on 12-02,
+ * 258 ms after the line before it), while nothing was down. Set for the whole
+ * run, the platforms publish/ posts to included; fetch's own limit for a
+ * connection (10 s) still holds.
+ */
+export const CONNECT_ATTEMPT_MS = 5000;
+net.setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_ATTEMPT_MS);
+
+/**
  * Why a request never got an answer: Node's fetch says only "fetch failed"
- * and keeps the reason (ECONNRESET, ETIMEDOUT, a DNS miss) in `cause`.
+ * and keeps the reason (ECONNRESET, ETIMEDOUT, a DNS miss) in `cause`. When
+ * every address of the host failed, the cause carries the first one's code,
+ * no message, and what each address did in `errors`: those are named too.
  */
 export const netWhy = (e) => {
   const c = e?.cause;
-  const why = c ? [c.code, c.message].filter(Boolean).join(" ") : "";
+  const each = (c?.errors ?? []).map((x) => x?.message || x?.code).filter(Boolean).join("; ");
+  const why = c ? [c.code, c.message, each && `(${each})`].filter(Boolean).join(" ") : "";
   return why && !String(e.message).includes(why) ? `${e.message}: ${why}` : String(e?.message ?? e);
 };
 

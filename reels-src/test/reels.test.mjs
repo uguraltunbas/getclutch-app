@@ -2,9 +2,10 @@
 // (no network, no Chrome). `node --test reels-src/test/*.test.mjs`
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import net from "node:net";
 import { reasonFor, seasonRecord, teamOf } from "../facts.mjs";
 import { caption, checkWords, badWords } from "../words.mjs";
-import { run, telegram, tgCaption, tgNote, readInputs } from "../make.mjs";
+import { run, telegram, tgCaption, tgNote, readInputs, netWhy, CONNECT_ATTEMPT_MS } from "../make.mjs";
 
 const GSW = teamOf({ abbreviation: "GSW", name: "Golden State Warriors", city: "San Francisco", nickname: "Warriors", primary_color: "#1D428A" });
 const SAS = teamOf({ abbreviation: "SAS", name: "San Antonio Spurs", city: "San Antonio", nickname: "Spurs", primary_color: "#C4CED4" });
@@ -107,6 +108,20 @@ test("Telegram: a request that never got through is tried again and says why; a 
   const bad = async () => { calls++; return { status: 400, json: async () => ({ ok: false, description: "Bad Request: can't parse entities" }) }; };
   await assert.rejects(telegram(token, "12345", bad, { waits: [1], wait }).line("hi"), /can't parse entities$/);
   assert.equal(calls, 1);
+});
+
+test("the network: each address gets seconds to answer, not 250 ms; a failed connection names what each address did", () => {
+  // 2026-12-09: sendVideo failed "ETIMEDOUT" three times in two seconds from a
+  // runner with no IPv6 — Node's 250 ms per address, not a network that was down
+  assert.ok(CONNECT_ATTEMPT_MS >= 2000 && CONNECT_ATTEMPT_MS < 10000, "long enough for a far server, inside fetch's own 10 s connect limit");
+  assert.equal(net.getDefaultAutoSelectFamilyAttemptTimeout(), CONNECT_ATTEMPT_MS, "set when make.mjs loads");
+  // what Node throws then: the first address's code, no message, the story in `errors`
+  const each = [["ETIMEDOUT", "connect ETIMEDOUT 192.0.2.1:443"], ["ENETUNREACH", "connect ENETUNREACH 2001:db8::1:443"]].map(([code, m]) => Object.assign(new Error(m), { code }));
+  const cause = Object.assign(new AggregateError(each, ""), { code: "ETIMEDOUT" });
+  assert.equal(netWhy(Object.assign(new TypeError("fetch failed"), { cause })),
+    "fetch failed: ETIMEDOUT (connect ETIMEDOUT 192.0.2.1:443; connect ENETUNREACH 2001:db8::1:443)");
+  // one plain cause reads as before
+  assert.equal(netWhy(Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) })), "fetch failed: ECONNRESET read ECONNRESET");
 });
 
 test("inputs: the date, one reel, a dry run", () => {
