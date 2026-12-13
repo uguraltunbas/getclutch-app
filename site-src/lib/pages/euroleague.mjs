@@ -9,7 +9,7 @@ import { page, esc, APP, APP_STORE, WEB_APP_LIVE, tagged } from "../html.mjs";
 import { shift } from "../time.mjs";
 
 /** The iPhone app has the EuroLeague side from 1.0.14: set this once that version is on the App Store. */
-const EL_ON_IPHONE = false;
+const EL_ON_IPHONE = true;
 
 export const EL_PATH = "/euroleague/";
 export const EL_TR_PATH = "/tr/euroleague/";
