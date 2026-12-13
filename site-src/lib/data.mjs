@@ -113,6 +113,18 @@ export async function loadAll(db, { today, days = 7, warn = console.warn }) {
   ];
   const snaps = await soft("api_snapshots", () => snapshots(db, snapKeys), {});
 
+  // EuroLeague (/euroleague/, 2026-12): free rows only, as everywhere here — the index, then each game day
+  // of the week from the next one. A free row holds the games and the finals, never a number (locked,
+  // prediction null). Off (the server's kill switch) or missing: the pages leave the games out.
+  const el = await soft("euroleague", async () => {
+    const index = (await snapshots(db, ["el/slate/index"]))["el/slate/index"]?.body ?? null;
+    if (!index?.enabled || !Array.isArray(index.dates)) return { index, days: {} };
+    const ahead = index.dates.filter((d) => d.date >= today && d.games > 0);
+    const week = ahead.length ? ahead.filter((d) => d.date < shift(ahead[0].date, 7)).map((d) => d.date) : [];
+    const got = week.length ? await snapshots(db, week.map((d) => `el/predictions/today/${d}`)) : {};
+    return { index, days: Object.fromEntries(week.map((d) => [d, got[`el/predictions/today/${d}`]?.body ?? null])) };
+  }, null);
+
   // One RPC per night, eight at a time (a whole season is ~200 nights).
   const receiptsByDate = {};
   for (const part of chunks(pageDates, 8)) {
@@ -153,5 +165,5 @@ export async function loadAll(db, { today, days = 7, warn = console.warn }) {
     for (const p of rows) preds[p.game_id] = p;
   }
 
-  return { today, days, teams, games, tonight, pageDates, preds, lines, snaps, receiptsByDate, receipts, receiptGames, players, recent, upcoming, thisSeason, lastSeason, prevSeason, season, builtAt: new Date().toISOString() };
+  return { today, days, teams, games, tonight, pageDates, preds, lines, snaps, el, receiptsByDate, receipts, receiptGames, players, recent, upcoming, thisSeason, lastSeason, prevSeason, season, builtAt: new Date().toISOString() };
 }

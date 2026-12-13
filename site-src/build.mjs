@@ -63,6 +63,7 @@ import { learnPages } from "./lib/pages/learn.mjs";
 import { storyPage } from "./lib/pages/story.mjs";
 import { weekPages } from "./lib/pages/weeks.mjs";
 import { trPages, TR_WORDS } from "./lib/pages/tr.mjs";
+import { euroleaguePages } from "./lib/pages/euroleague.mjs";
 import { embedPages, badgeFiles, BADGE } from "./lib/pages/embed.mjs";
 import { feedXml, feedItems, FEED } from "./lib/feed.mjs";
 import { dataPage, dataFiles, dataRows, FILES, FTE_COLUMNS } from "./lib/pages/data.mjs";
@@ -117,6 +118,7 @@ pages.push(...learnPages(m));
 pages.push(storyPage(m));
 pages.push(...weekPages(m));
 pages.push(...trPages(m));
+pages.push(...euroleaguePages(m));
 pages.push(...embedPages(m));
 pages.push(dataPage(m));
 if (playoffs) pages.push(playoffs); else warn.push("no season board: /playoff-chances/ left out");
@@ -326,6 +328,7 @@ const llms = `# Clutch
 - ${liveBpiSentence(r)}` : ""}
 - ${backtestSentence(m.accuracy?.benchmark) ?? "The model's two-season test is on the How it works page."}${llmsCalibration}
 - Clutch is analytics for fans, not advice: it makes no calls on margins or totals and carries no affiliate links.
+- EuroLeague is in Clutch too: one number for every game, sealed before tip; the EuroLeague numbers and their record are Clutch Pro (${ORIGIN}/euroleague/).
 ${keyNumbers(m.accuracy?.benchmark).length ? `\n## The two-season test in numbers\n\n${keyNumbers(m.accuracy?.benchmark).join("\n")}\n` : ""}
 ## Questions people ask
 

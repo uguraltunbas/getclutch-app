@@ -202,7 +202,7 @@ const SOCIAL = [[X_URL, "x", "Clutch on X", ' rel="me"'], [LINKEDIN_URL, "in", "
 const FOOT_INDEX = [
   ["The paper", [["/tonight/", "Tonight"], ["/ledger/", "The Ledger"], ["/accuracy/", "Accuracy"], ["/receipts/", "Proof"], ["/teams/", "Teams"], ["/playoff-chances/", "Playoff chances"]]],
   ["About", [["/how-it-works/", "How it works"], ["/pricing/", "Pricing"], ["/faq/", "FAQ"], ["/learn/", "Learn"], ["/support/", "Support"], ["/company/", "Company"]]],
-  ["More", [["/widget/", "Widget"], ["/data/", "Open data"], ["/tr/", "Türkçe", ' hreflang="tr" lang="tr"'], [APP_STORE, "iPhone app"]]],
+  ["More", [["/euroleague/", "EuroLeague"], ["/widget/", "Widget"], ["/data/", "Open data"], ["/tr/", "Türkçe", ' hreflang="tr" lang="tr"'], [APP_STORE, "iPhone app"]]],
 ];
 const KUNYE = [
   ["Published", "Every night of the NBA season"],
@@ -250,7 +250,7 @@ export const GOOGLE_GAME_DAYS = 14;
  * live-score script; `tour` the front page's guide (static/tour.js); `filter`
  * the Ledger's filters (static/ledger.js).
  */
-export function page({ path, title, description, body, current = "", og = "default", ogAlt = "Clutch — call every game, beat Clutch.", ogType = "website", jsonld = null, live = false, tour = false, filter = false, unsubscribe = false, noindex = false, googleNoindex = false, cssHref = "/site.css", lang = "en" }) {
+export function page({ path, title, description, body, current = "", og = "default", ogAlt = "Clutch — call every game, beat Clutch.", ogType = "website", jsonld = null, live = false, tour = false, filter = false, unsubscribe = false, noindex = false, googleNoindex = false, cssHref = "/site.css", lang = "en", alternates = null }) {
   const url = ORIGIN + path;
   description = clipDescription(description);
   const ld = (Array.isArray(jsonld) ? jsonld : jsonld ? [jsonld] : []).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`).join("\n");
@@ -263,7 +263,7 @@ export function page({ path, title, description, body, current = "", og = "defau
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}${!noindex && googleNoindex ? `\n${GOOGLE_NOINDEX}` : ""}
+${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}${!noindex && alternates ? alternates.map(([hl, p]) => `\n<link rel="alternate" hreflang="${hl}" href="${ORIGIN}${p}">`).join("") : ""}${!noindex && googleNoindex ? `\n${GOOGLE_NOINDEX}` : ""}
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#15130F" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#EDEEF0" media="(prefers-color-scheme: light)">
