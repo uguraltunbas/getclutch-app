@@ -32,7 +32,7 @@ const V = {
   home: { h: 'Call every game.<br><em>Beat Clutch.</em>', s: "A number on every NBA game, the reasons why, sealed before tip. Free in your browser.", big: "", l: "SEALED BEFORE TIP · GRADED IN PUBLIC", on: 14, mk: 12 },
   game: { h: "Tonight's call,<br><em>sealed before tip.</em>", s: "Clutch's win probability, the market beside it, the top three reasons and who's out.", big: "", l: "THE CALL · GRADED AFTER THE FINAL", on: 14, mk: 12 },
   ledger: { h: "Every call,<br><em>graded in public.</em>", s: "Sealed with a SHA-256 hash before tip, graded after the final, misses included.", big: "", l: "THE LEDGER · THE RECEIPTS", on: 15, mk: 13 },
-  pricing: { h: "Free for good.<br><em>Pro when you want it.</em>", s: "Clutch Pro: $9.99 a month or $59.99 a year, 7 days free on the yearly plan.", big: "", l: "FREE · NO DOWNLOAD · NO DEPOSIT", on: 24, mk: -1 },
+  pricing: { h: "Free for good.<br><em>Pro when you want it.</em>", s: "Clutch Pro: $9.99 a month or $59.99 a year.", big: "", l: "FREE · NO DOWNLOAD · NO CARD", on: 24, mk: -1 },
   default: { h: "NBA analytics<br><em>for fans.</em>", s: "A number for every game, the reasons behind it, and a public record of every call.", big: "", l: "CLUTCHLEDGER.COM", on: 13, mk: 11 },
 }[t];
 let rail = ""; for (let i = 0; i < 24; i++) rail += i === V.mk ? '<i class="mk"></i>' : i < V.on ? '<i class="on"></i>' : "<i></i>";

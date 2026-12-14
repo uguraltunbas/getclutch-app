@@ -49,7 +49,7 @@ export const PLAN = {
   monthly: "$9.99",
   annual: "$59.99",
   annualPerMonth: "$5.00",
-  trialDays: 7,
+  trialDays: 0,   // 0 = no free trial (removed 2026-12, before the EuroLeague launch): every page drops its trial lines
 };
 
 /**
@@ -121,6 +121,6 @@ export const FAQ = [
       : { q: "Do I need an iPhone?", a: "Today, to make calls, yes: Clutch is an iPhone app. The browser version opens this October, with the same paper and the same calls. Every number is on this site already." },
   ...(WEB_APP_LIVE ? [{ q: "Is it one account on the web and on iPhone?", a: "Yes. One account everywhere: sign in the same way on both, and Pro bought on one carries over to the other." }] : []),
   { q: "What does Pro add?", a: "Clutch AI (5 questions a day), Model only — Clutch's own number before the market — the projected final, every factor, late-news alerts and the simulation." },
-  { q: "What does Elite add?", a: "Everything in Pro, plus Clutch AI at 100 questions a day and the season as a CSV: every sealed call, its result and its grade. Elite is $19.99 a month or $119.99 a year, with no free trial, and one plan per account." },
-  { q: "Can I cancel?", a: "Any time. Your plan, Pro or Elite, runs to the end of the period you paid for, and Pro's 7-day free trial on the yearly plan costs nothing if you cancel before it ends (on iPhone, at least 24 hours before)." },
+  { q: "What does Elite add?", a: "Everything in Pro, plus Clutch AI at 100 questions a day and the season as a CSV: every sealed call, its result and its grade. Elite is $19.99 a month or $119.99 a year, one plan per account." },
+  { q: "Can I cancel?", a: "Any time. Your plan, Pro or Elite, runs to the end of the period you paid for." },
 ];

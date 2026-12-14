@@ -338,11 +338,11 @@ ${accuracyQa(m).map(([q, a]) => `**${q}** ${a}`).join("\n\n")}
 
 ${FEATURES.filter((f) => f.free).map((f) => `- ${f.label}`).join("\n")}
 
-## What ${PLAN.name} adds (${PLAN.monthly} a month or ${PLAN.annual} a year, ${PLAN.trialDays} days free)
+## What ${PLAN.name} adds (${PLAN.monthly} a month or ${PLAN.annual} a year${PLAN.trialDays ? `, ${PLAN.trialDays} days free` : ""})
 
 ${FEATURES.filter((f) => !f.free && f.pro !== false).map((f) => `- ${f.label}`).join("\n")}
 
-## What ${ELITE.name} adds (${ELITE.monthly} a month or ${ELITE.annual} a year, no free trial; everything in Pro, plus)
+## What ${ELITE.name} adds (${ELITE.monthly} a month or ${ELITE.annual} a year${PLAN.trialDays ? ", no free trial" : ""}; everything in Pro, plus)
 
 ${FEATURES.filter((f) => f.pro === false).map((f) => `- ${f.label}`).join("\n")}
 - Clutch AI at 100 questions a day instead of 5

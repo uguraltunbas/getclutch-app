@@ -77,8 +77,8 @@ export const TERMS = {
     {
       title: "Buying on the web",
       body:
-        "• On the web (app.clutchledger.com), Clutch Pro is sold monthly ($9.99) or yearly ($59.99, with 7 days free the first time), and Clutch Elite, which includes everything in Pro, monthly ($19.99) or yearly ($119.99, no free trial). Both are sold by Paddle.com, our reseller and merchant of record. Paddle takes the payment, handles sales tax and VAT and sends the receipt, and Paddle's buyer terms apply to the purchase alongside these terms.\n" +
-        "• A web subscription renews automatically at the end of each period until you cancel it. You can cancel any time; the plan runs to the end of the period you paid for. A trial canceled before it ends is never charged.\n" +
+        "• On the web (app.clutchledger.com), Clutch Pro is sold monthly ($9.99) or yearly ($59.99), and Clutch Elite, which includes everything in Pro, monthly ($19.99) or yearly ($119.99). Both are sold by Paddle.com, our reseller and merchant of record. Paddle takes the payment, handles sales tax and VAT and sends the receipt, and Paddle's buyer terms apply to the purchase alongside these terms.\n" +
+        "• A web subscription renews automatically at the end of each period until you cancel it. You can cancel any time; the plan runs to the end of the period you paid for.\n" +
         "• One plan at a time on an account. To move from Pro to Elite on the web, cancel Pro; when it ends, choose Elite. A plan bought in the iPhone app moves up there, through Apple.\n" +
         "• Refunds for web purchases: see the Refund Policy. Pro for 24 hours is sold only in the iPhone app.\n" +
         "• One account everywhere: a plan bought on the web opens in the iPhone app when you sign in with the same account, and the other way round.",
@@ -178,7 +178,6 @@ export const REFUNDS = {
         "A refunded payment ends the plan it paid for.",
       link: { href: PADDLE_BUYER_TERMS, label: "Paddle's buyer terms →" },
     },
-    { title: "The free trial", body: "Clutch Pro's yearly plan starts with 7 days free the first time; Clutch Elite has no free trial. Cancel before the trial ends (on iPhone, at least 24 hours before) and you are not charged." },
     { title: "Canceling", body: "You can cancel a subscription any time. It stops renewing, and the plan runs to the end of the period you paid for. Canceling on its own doesn't refund the current period — ask within 14 days (above) if you want that." },
     { title: "Bought in the iPhone app", body: "Purchases made in the iPhone app are sold and refunded by Apple, under Apple's policies — we can't refund them ourselves. Ask Apple at reportaproblem.apple.com, or in Settings › your name › Media & Purchases.", link: { href: "https://reportaproblem.apple.com", label: "reportaproblem.apple.com →" } },
     { title: "Free Pro time", body: "The monthly Free Pro day costs nothing and has no cash value, so there is nothing to refund; a refund of a purchase never takes it back." },
