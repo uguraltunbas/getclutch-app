@@ -1,9 +1,9 @@
 {
   "built_from": {
     "repo": "uguraltunbas/clutch-mobile",
-    "commit": "0728765deace6eda65b609c6a7f95182d97efbe7"
+    "commit": "8bb2c10d78794fa835d074a8dd9b3caeea50657c"
   },
-  "bundle_sha256": "64d6ab2e390895470a5700c998fdbe0277042fd76fb7bf6c37b68fbb72ffe97a",
+  "bundle_sha256": "efa8e8581e52e16fcb7671d5e7e11e614e6ab3a5e21c9b29fd8efdda96cea3c8",
   "inputs": [
     {
       "path": "lib/constants/bettingWords.ts",
@@ -19,7 +19,7 @@
     },
     {
       "path": "lib/studio/captions.ts",
-      "sha256": "9a4b775b18d98a8f0237ba24eeeb75da1b7e2fe18eab23b31410eb66f2f16649"
+      "sha256": "e451da066dfd1cda8548899ed8fb998dcf8768de3a88cc33fce95d111da4697b"
     },
     {
       "path": "lib/studio/led.ts",
@@ -35,7 +35,7 @@
     },
     {
       "path": "lib/studio/series.ts",
-      "sha256": "1e91b5ebf3ace2d5e7c10a79b211baa0ec67e67a9d02324387f9c46145e1054a"
+      "sha256": "cd29faad3623dd4a34176c9c120c8839be159a21590e51a21c70d8ec07dfe691"
     },
     {
       "path": "lib/theme/colors.ts",
