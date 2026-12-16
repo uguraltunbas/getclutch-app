@@ -24,9 +24,15 @@ export const BETTING_WORDS = [
   { id: "take_the_points", re: /\btake the points\b/i },
   { id: "moneyline", re: /\bmoney ?lines?\b/i },
   { id: "stake", re: /\bstak(e|es|ed|ing)\b/i },
+  // "Back" a side is a sportsbook's verb ("back a team", "backing the Knicks"); "Back to Tonight", "go back", "back the way you came" stay.
+  { id: "back_a_side", re: /\bback(s|ed|ing)? (a|an|your|the|my|their|our|one|any|this|that|every|each) (teams?|sides?|favou?rites?|underdogs?|dogs?|winners?|visitors|home (team|side)|road (team|side)|(hawks|celtics|nets|hornets|bulls|cavaliers|cavs|mavericks|mavs|nuggets|pistons|warriors|rockets|pacers|clippers|lakers|grizzlies|heat|bucks|timberwolves|wolves|pelicans|knicks|thunder|magic|76ers|sixers|suns|trail blazers|blazers|kings|spurs|raptors|jazz|wizards))\b/i },
   { id: "sportsbook_gamble", re: /\bsportsbooks?\b|\bgambl(e|es|ed|ing|er|ers)\b|\bhandicapp(er|ers|ing)\b|\btouts?\b/i },
+  // "The house" is the casino's or the bookmaker's side ("beat the house", "the house edge").
+  { id: "the_house", re: /\bthe house\b|\bhouse (teams?|edge|money)\b/i },
   { id: "ml", re: /\bML\b/ },
   { id: "over_under_pick", re: /^(OVER|UNDER)$|\b(OVER|UNDER) \d{3}\.\d\b/ },
+  // bookmakers' names, the EuroLeague's shirt sponsors among them (case-sensitive: "the pinnacle of" stays)
+  { id: "bookmaker_brand", re: /\b(Mozzart|Meridian ?[Bb]et|Stoiximan|Novibet|Betano|[Bb]win|BWIN|Bet ?365|Superbet|Admiral|Pinnacle|Betsson|Unibet|Tipico|Interwetten|William Hill|Pamestoixima|Bet-at-home|Max[Bb]et|Soccer ?[Bb]et|Sisal|Snai|Winamax|Betclic|Bet ?[Ww]ay|Parimatch|1xBet|Nesine|Bilyoner|Misli|Tuttur)\b/ },
 ];
 
 /**

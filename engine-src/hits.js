@@ -54,7 +54,7 @@
   function topcallCaption(date, f, limit = 280) {
     const g = f.game;
     const head = `Tonight's top call: ${g.name} ${shown(g.pct)}% ${where(g)}. Sealed ${et(f.seal.committed_at)}, before tip.`;
-    const body = `Every time Clutch has said ${f.level}% or higher this season: ${record(f.record)}.`;
+    const body = `Every time Clutch has said ${f.level}% or higher in the NBA this season: ${record(f.record)}.`;
     const tail = "Graded in public tomorrow, hit or miss.";
     return { short: fit([head, body, tail], limit), long: [head, body, tail, sealProof(f.seal)].filter(Boolean).join("\n\n") };
   }
@@ -82,7 +82,7 @@
   function calledCaption(date, f, limit = 280) {
     const h = f.hero;
     const head = `Called it: Clutch gave ${h.name} ${shown(h.pct)}% before tip. ${h.name} won ${score(h)}.`;
-    const body = `At ${f.level}% or higher this season: ${record(f.record)}.`;
+    const body = `At ${f.level}% or higher in the NBA this season: ${record(f.record)}.`;
     const tail = "Every number sealed before tip. The misses stay on the Ledger.";
     return { short: fit([head, body, tail], limit), long: [head, body, tail, `${f.sealed.count} of the ${f.sealed.of} calls drawn were checked against their seal${f.repo ? ` (${f.repo})` : ""}.`].join("\n\n") };
   }
@@ -94,11 +94,11 @@
     return `${f.right} of ${f.total} right`;
   }
   function hitsCaption(date, f, limit = 280) {
-    const head = f.right === f.total ? `Clutch went ${f.total} for ${f.total} last night.` : `Clutch went ${f.right} of ${f.total} last night.${rough(f) ? " A rough one, and it stays on the record." : ""}`;
+    const head = f.right === f.total ? `Clutch went ${f.total} for ${f.total} in the NBA last night.` : `Clutch went ${f.right} of ${f.total} in the NBA last night.${rough(f) ? " A rough one, and it stays on the record." : ""}`;
     const won = f.calls.filter((c) => c.correct);
     const some = won.slice(0, 6).map((c) => `✓ ${c.name} ${shown(c.pct)}%`);
     if (won.length > 6) some.push(`and ${won.length - 6} more`);
-    const tail = `Season: ${record(f.season)}. Every call sealed before tip; the misses stay up.`;
+    const tail = `NBA season: ${record(f.season)}. Every call sealed before tip; the misses stay up.`;
     const all = f.calls.map((c) => `${c.correct ? "✓" : "✗"} ${c.name} ${shown(c.pct)}%: ${c.correct ? "won" : "lost"} ${score(c)} ${c.home ? "vs" : "at"} ${c.opp}`).join("\n");
     const whole = `${head}\n\n${some.join("\n")}\n\n${tail}`;
     const short = won.length && xLength(whole) <= limit ? whole : fit([head, tail], limit);
@@ -326,7 +326,7 @@
           text(ctx, w1, bx, cy + 300 * u, sized(ctx, w1, room, { size: 32 * u, face: FACE.mono, spacing: 1.5, color: T.fg, alpha: a }, 16));
           text(ctx, up(`Tip ${et(g.tipUtc)}`), bx, cy + 348 * u, sized(ctx, up(`Tip ${et(g.tipUtc)}`), room, { size: 26 * u, face: FACE.mono, spacing: 1.5, color: T.fg, alpha: a * 0.72 }, 15));
         } },
-        { h: 290 * u, grow: 1, draw: (y, h) => scoreboard(ctx, fr, y, h, { label: up(`Every time Clutch has said ${f.level}% or higher`), rec, under: up(`${seasonLabel(f.season)} season · through ${md(f.through)}`), at: 1.5 }) },
+        { h: 290 * u, grow: 1, draw: (y, h) => scoreboard(ctx, fr, y, h, { label: up(`Every time Clutch has said ${f.level}% or higher`), rec, under: up(`${seasonLabel(f.season)} NBA season · through ${md(f.through)}`), at: 1.5 }) },
         { h: 150 * u, draw: (y) => {
           const n = f.tiles.length;
           text(ctx, up(`The last ${n === 10 ? "ten" : n} at ${f.level}%+ · newest last`), X0, y + 30 * u, { size: 20 * u, face: FACE.mono, spacing: 1.8, color: T.fg, alpha: 0.72 * k(tilesAt - 0.3, tilesAt) });
@@ -423,7 +423,7 @@
           const w1 = up(`${where(h0)} · ${md(h0.game_date)}`);
           text(ctx, w1, bx, cy + 350 * u, sized(ctx, w1, room, { size: 24 * u, face: FACE.mono, spacing: 1.5, color: T.fg, alpha: a * 0.75 }, 14));
         } },
-        { h: 290 * u, grow: 1, draw: (y, h) => scoreboard(ctx, fr, y, h, { label: up(`Every call at ${f.level}% or higher · ${scope(f)}`), rec, under: up(f.also > 0 ? `${f.also} more at 70%+ came in last night · the misses stay in the count` : "The misses stay in the count"), at: 2.2 }) },
+        { h: 290 * u, grow: 1, draw: (y, h) => scoreboard(ctx, fr, y, h, { label: up(`Every NBA call at ${f.level}% or higher · ${scope(f)}`), rec, under: up(f.also > 0 ? `${f.also} more at 70%+ came in last night · the misses stay in the count` : "The misses stay in the count"), at: 2.2 }) },
         { h: 226 * u, grow: 1, draw: (y, h) => {
           text(ctx, up(`The last ${n} at ${f.level}%+ · newest last`), X0, y + 30 * u, { size: 20 * u, face: FACE.mono, spacing: 1.8, color: T.fg, alpha: 0.72 * k(tilesAt - 0.3, tilesAt) });
           const cols = n > 12 ? 12 : Math.max(n, 6), rows = Math.ceil(n / cols), gap = 8;
@@ -444,7 +444,7 @@
     const boxAt = rowsAt + n * step + 0.3;
     const duration = Math.max(9, Math.ceil(boxAt + 1.6 + END));
     const stats = [
-      [led(f.season), "THIS SEASON", `${shown((100 * f.season.right) / (f.season.right + f.season.wrong))}% RIGHT`],
+      [led(f.season), "NBA SEASON", `${shown((100 * f.season.right) / (f.season.right + f.season.wrong))}% RIGHT`],
       ...(f.top ? [[led(f.top), "AT 80% OR HIGHER", f.top.wrong ? `WON ${shown(f.top.won)}%` : ""]] : []),
       [`${f.sealed.count}/${f.sealed.of}`, "LAST NIGHT", "SEALED BEFORE TIP"],
     ];

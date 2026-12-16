@@ -626,10 +626,10 @@ test("the hit-led captions: the hit first, the record with it; no sportsbook wor
     assert.doesNotMatch(`${c.short}\n${c.long}`, /100%|guarantee|sure thing|can't lose/i, p.series);
   }
   const text = (i) => Hs[`${plans[i].series}Caption`](plans[i].date, plans[i].facts, 250).short;
-  assert.match(text(0), /^Tonight's top call: Cleveland 66% vs Atlanta\. Sealed 3:02 PM ET, before tip\.\n\nEvery time Clutch has said 60% or higher this season: \d+–\d+\./);
+  assert.match(text(0), /^Tonight's top call: Cleveland 66% vs Atlanta\. Sealed 3:02 PM ET, before tip\.\n\nEvery time Clutch has said 60% or higher in the NBA this season: \d+–\d+\./);
   assert.match(text(1), /^Tonight's three from Clutch, sealed 3:02 PM ET:\nCleveland 66% vs ATL\nNew York 55% at PHI\nCharlotte 51% at WAS\n\nAll three: 19% by its own numbers\./);
-  assert.match(text(2), /^Called it: Clutch gave Atlanta 80% before tip\. Atlanta won 114–111\.\n\nAt 80% or higher this season: 6–0\./);
-  assert.match(text(3), /^Clutch went 1 of 2 last night\.\n\n✓ Atlanta 80%\n\nSeason: \d+–\d+\. Every call sealed before tip; the misses stay up\.$/);
+  assert.match(text(2), /^Called it: Clutch gave Atlanta 80% before tip\. Atlanta won 114–111\.\n\nAt 80% or higher in the NBA this season: 6–0\./);
+  assert.match(text(3), /^Clutch went 1 of 2 in the NBA last night\.\n\n✓ Atlanta 80%\n\nNBA season: \d+–\d+\. Every call sealed before tip; the misses stay up\.$/);
   assert.match(text(4), /^Clutch projected Atlanta 114, Cleveland 110\. Final: 114–111\.\n\nOff by 0 and 1\./);
   assert.match(text(5), /^Clutch on Hawks games this season: 15–0\.\n\nLast night made it 15: Atlanta 80%, won 114–111\.\n\nNext: ATL @ CLE, Fri, Oct 30\./);
   assert.deepEqual(SERIES.slice(-6), ["topcall", "three", "called", "hits", "score", "team"]);

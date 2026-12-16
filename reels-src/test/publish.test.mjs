@@ -44,6 +44,8 @@ test("the app's word list copy: never edited by hand, and current wherever the a
 test("the guard: the app's words (with the ones the site's copy lacks), the site's, and public claims", () => {
   assert.ok(bannedIn("Back the Spurs tonight").includes("back_a_side"));
   assert.ok(bannedIn("beat the house").includes("the_house"));
+  assert.ok(bannedIn("Crvena Zvezda Meridianbet").includes("bookmaker_brand"), "a word the app's list names by its constant");
+  assert.deepEqual(bannedIn("the pinnacle of the season"), []);
   assert.ok(bannedIn("the closing line moved").includes("closing_line"));
   assert.ok(bannedIn("A guaranteed winner").includes("guarantee"));
   assert.ok(bannedIn("Clutch beats the market").includes("beats_the_market"));
