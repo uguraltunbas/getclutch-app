@@ -18,6 +18,7 @@ export const RULES = {
   whatifAge: 18 * HOUR, // the What-If the radar read is from today
   graded: 4 * HOUR, // the Ledger has seen a game once it was computed this long after its tip (the site's own rule)
   runs: 2000,
+  elRowAge: 20 * HOUR, // tonight's el/post row is from today (its seal may be older: an unchanged number isn't sealed twice)
 };
 
 const t = (iso) => Date.parse(iso ?? "");
@@ -49,6 +50,20 @@ function sealNote(s) {
 
 /** The same rule as facts.mjs sealedCall (kept here so the checks read no data module). */
 const callSealed = (x) => !!x.seal && t(x.seal.committed_at) < t(x.tip) && Math.abs(x.held - x.pct) < 0.06;
+
+/**
+ * A EuroLeague call: the newest seal before its tip holds the commitment the
+ * row names, and that seal is a link of the chain (its prev is the seal before
+ * it; the league's first seal has none). The number under the commitment is
+ * Pro: the server checked it with its salt before it wrote the row.
+ */
+function elNote(c) {
+  if (!c.seal) return `${c.pick}: no seal before the tip holds this game`;
+  if (!HEX64.test(c.commitment ?? "") || c.commitment !== c.held) return `${c.pick}: the newest seal before the tip holds another number`;
+  if (!HEX64.test(c.seal.sha256 ?? "")) return "the seal's hash isn't a sha256";
+  if ((c.seal.prev_sha256 ?? null) !== (c.before ?? null)) return "the seal doesn't name the one before it";
+  return null;
+}
 
 /** sealed: the number drawn is the one the Ledger will grade, from a seal on the public chain. */
 export function sealed(plan) {
@@ -87,6 +102,15 @@ export function sealed(plan) {
       if (missing.length) return fail("sealed", `no seal for ${missing.join(", ")}`);
       const broken = p.seals.map(sealNote).find(Boolean);
       return broken ? fail("sealed", broken) : pass("sealed");
+    }
+    case "eltonight":
+    case "elnight":
+    case "elround": {
+      if (!plan.facts) return fail("sealed", "the night isn't graded yet");
+      const drawn = plan.series === "eltonight" ? 1 : plan.facts.calls.length;
+      if (!drawn || p.calls.length !== drawn) return fail("sealed", "not every number drawn has a seal to check");
+      const off = p.calls.map(elNote).find(Boolean);
+      return off ? fail("sealed", off) : pass("sealed");
     }
     case "moved":
       if (bad) return fail("sealed", bad);
@@ -152,6 +176,20 @@ export function fresh(plan, now = Date.now()) {
       if (p.games.some((g) => g.status !== "scheduled") || !ahead(p.firstTip)) return fail("fresh", "the first tip is under 20 minutes away", { late: true });
       if (!within(p.seal?.committed_at, RULES.sealAge, now)) return fail("fresh", p.seal ? `the seal is ${hours(p.seal.committed_at, now)} hours old` : "no seal holds these numbers");
       return pass("fresh");
+    case "eltonight": {
+      if (p.games.some((g) => g.status !== "scheduled") || !ahead(p.firstTip)) return fail("fresh", "the first tip is under 20 minutes away", { late: true });
+      if (!within(p.rowAt, RULES.elRowAge, now)) return fail("fresh", `the night's row is ${hours(p.rowAt, now)} hours old`);
+      // a game added, moved or called off since the row was written: the board would show another night
+      if ([...p.drawn].sort().join() !== p.games.map((g) => g.code).sort().join()) return fail("fresh", "the night's games changed since the row was written");
+      return pass("fresh");
+    }
+    case "elnight":
+    case "elround": {
+      const open = p.games.filter((g) => g.status !== "final");
+      if (open.length) return fail("fresh", `${open.length} of the night's games aren't final`, { wait: true });
+      if (!plan.facts) return fail("fresh", "the EuroLeague night isn't graded yet", { wait: true });
+      return pass("fresh");
+    }
     default:
       return fail("fresh", `no rule for ${plan.series}`);
   }

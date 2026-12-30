@@ -632,7 +632,7 @@ test("the hit-led captions: the hit first, the record with it; no sportsbook wor
   assert.match(text(3), /^Clutch went 1 of 2 in the NBA last night\.\n\n✓ Atlanta 80%\n\nNBA season: \d+–\d+\. Every call sealed before tip; the misses stay up\.$/);
   assert.match(text(4), /^Clutch projected Atlanta 114, Cleveland 110\. Final: 114–111\.\n\nOff by 0 and 1\./);
   assert.match(text(5), /^Clutch on Hawks games this season: 15–0\.\n\nLast night made it 15: Atlanta 80%, won 114–111\.\n\nNext: ATL @ CLE, Fri, Oct 30\./);
-  assert.deepEqual(SERIES.slice(-6), ["topcall", "three", "called", "hits", "score", "team"]);
+  assert.deepEqual(SERIES.slice(7, 13), ["topcall", "three", "called", "hits", "score", "team"]);
 });
 
 // ── the drawing (needs Chrome: macOS's, or CHROME_PATH on the runner) ──

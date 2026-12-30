@@ -18,6 +18,9 @@ Telegram with [Publish] and [Skip] before anything is posted.
 | Called it | the morning after a call at 70%+ came in | the surest call that won with its final, the record at its level, the newest calls there (misses included), each against its seal |
 | The night's hits | the morning after | every call with its final, hits first; the season's record and the record at 80%+ |
 | Called the score | the morning a projection landed within 2 points of both teams and the winner was called | `game_projection` (answers anyone once a game is final), rounded as the app rounds |
+| EuroLeague tonight | before the night's first tip, two games or more | the free `el/post/<date>` row: the surest call open, every other game locked (the row holds no number of theirs) |
+| EuroLeague last night | the morning after | the same row: every graded call with its final, hits first, and the record |
+| EuroLeague round | the morning a round is finished, in last night's place | the same row: the round's calls on one board, the rounds before it as counts |
 | Team record | the morning the right calls in one team's games pass a multiple of 5 (15+, 75%+) | the Ledger's calls in that team's games, as tiles; its next game |
 
 Each post is a 4:5 still (JPEG) and a 9:16 video (H.264, no sound), with
@@ -49,3 +52,12 @@ headline, because a silent autoplay's thumbnail is its hook, and the last 2.6 s 
 with where to get it. In Telegram the files carry the public caption only; the checks and the
 buttons come as a separate message (the radar's `flow.mjs`), so nothing internal travels when the
 file is shared.
+
+## The EuroLeague posts (2026-12)
+
+`el.js` draws them with `paper.js`'s pen as an LED board, the league's own look, so nobody takes one
+for an NBA post. Clutch's EuroLeague numbers are Pro; the server writes one free row a date with what a
+post may show and nothing else: one number before tip, the graded calls after. Each call names its
+commitment, and the sealed check finds that commitment in the newest public seal before the tip
+(`el_receipts`, `el_receipt_games`: hashes, no numbers). On a one-game night nothing is posted before
+tip: its number would be the whole night.

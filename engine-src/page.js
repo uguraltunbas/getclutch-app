@@ -1,7 +1,7 @@
 // One post on one canvas, for engine-src/make.mjs (through desk-src/render.mjs):
 //   setup(job)      builds the post from its facts with the studio (vendor/studio.js),
 //                   or on the app's card paper (paper.js: the card hit, the hot run;
-//                   hits.js: the hit-led posts);
+//                   hits.js: the hit-led posts; el.js: the EuroLeague's board);
 //                   what it made stays in window.MADE (size, length, caption, title)
 //   renderFrame(t)  draws the still (t ignored) or the video's frame at t seconds
 //   lint()          the app's word list over every drawn word and the caption
@@ -9,6 +9,7 @@
   const S = window.ClutchStudio;
   const P = window.ClutchPaper;
   const HITS = window.ClutchHits;
+  const EL = window.ClutchEl;
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d", { alpha: false });
   const drawn = new Set();
@@ -65,6 +66,11 @@
       case "team":
         // the hit-led posts (hits.js): one maker, one caption, one title per series
         return { post: HITS[`${job.series}Post`](job.date, f), caption: HITS[`${job.series}Caption`](job.date, f, limit), title: HITS[`${job.series}Title`](f) };
+      case "eltonight":
+      case "elnight":
+      case "elround":
+        // the EuroLeague's (el.js): the LED board
+        return { post: EL[`${job.series}Post`](job.date, f), caption: EL[`${job.series}Caption`](job.date, f, limit), title: EL[`${job.series}Title`](f) };
       default:
         throw new Error(`unknown series ${job.series}`);
     }
@@ -73,6 +79,7 @@
   window.setup = async (job) => {
     await S.abFontsReady();
     await P.fontsReady();
+    await EL.fontsReady();
     await document.fonts.ready;
     const made = build(job);
     if (!made.post) return (window.MADE = { empty: true });

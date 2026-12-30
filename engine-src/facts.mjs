@@ -15,6 +15,15 @@
 // and for a projected score the game_projection function, which answers
 // anyone once a game is final.
 //
+// The EuroLeague's three (2026-12: eltonight before tip, elnight and elround
+// the morning after) read one free row, el/post/<date>. Everything else of the
+// league's is Pro, so the server writes there only what a post may show: one
+// number of tonight's (the surest), last night's graded calls, the finished
+// round. A number still in Pro is not in the row, so nothing here can leak it.
+// Each call in it names its commitment, and the public chain (el_receipts,
+// el_receipt_games: hashes, no numbers) says that commitment was sealed before
+// the tip.
+//
 // Each series gives a plan: the post's key and link, when it stops being worth
 // posting, the facts page.js draws, and the proof checks.mjs reads to say the
 // post is fresh and sealed. A plan with `empty` says why there is nothing to
@@ -27,7 +36,7 @@ import { seasonOf, shift } from "../site-src/lib/time.mjs";
 import { RULES } from "./checks.mjs";
 
 export const SUPABASE_URL = "https://rgksgqnajvcsoftqncqe.supabase.co";
-export const SERIES = ["tonight", "gotn", "receipts", "moved", "week", "cardhit", "hotrun", "topcall", "three", "called", "hits", "score", "team"];
+export const SERIES = ["tonight", "gotn", "receipts", "moved", "week", "cardhit", "hotrun", "topcall", "three", "called", "hits", "score", "team", "eltonight", "elnight", "elround"];
 
 /** Only what the Ledger's drawing reads: the snapshot's other fields stay out of the page. */
 const CALL_FIELDS = ["game_id", "game_date", "matchup", "pick", "claimed_pct", "correct", "final", "tip_utc", "season_type"];
@@ -873,6 +882,78 @@ export function facts(db, { runs } = {}) {
       };
     },
   };
+
+  // ── the EuroLeague ──
+
+  /** The row a date's EuroLeague posts are drawn from, its public games and the calls' seals. */
+  async function elNight(date, callsOf) {
+    const [row, list] = await Promise.all([
+      snapshot(`el/post/${date}`),
+      db.get(`el_games?select=id,code,status,tip_utc&game_date=eq.${date}&status=not.in.(postponed,cancelled)&order=tip_utc,code`),
+    ]);
+    const calls = (row?.body && callsOf(row.body)) || [];
+    const [chain, held] = calls.length ? await Promise.all([
+      db.get("el_receipts?select=id,kind,sha256,prev_sha256,committed_at&order=committed_at.desc,id.desc&limit=1000"),
+      db.get(`el_receipt_games?select=receipt_id,game_id,commitment&game_id=${encodeURIComponent(`in.(${calls.map((c) => c.game_id).join(",")})`)}&limit=1000`),
+    ]) : [[], []];
+    return {
+      row: row?.body ?? null, at: row?.at ?? null,
+      games: list.map((g) => ({ code: g.code, status: g.status, tipUtc: g.tip_utc })),
+      calls: calls.map((c) => ({ pick: c.pick, tip: c.tip_utc, commitment: c.commitment, ...elSeal(c, chain, held) })),
+    };
+  }
+  /** The newest seal before a call's tip that holds its game: the commitment in it, and the seal before that one. */
+  function elSeal(c, chain, held) {
+    const i = chain.findIndex((s) => s.kind === "seal" && Date.parse(s.committed_at) < Date.parse(c.tip_utc) && held.some((h) => h.receipt_id === s.id && h.game_id === c.game_id));
+    if (i < 0) return { seal: null, held: null, before: null };
+    return { seal: chain[i], held: held.find((h) => h.receipt_id === chain[i].id && h.game_id === c.game_id).commitment, before: chain[i + 1]?.sha256 ?? null };
+  }
+  /** A graded call as the board draws it. */
+  const elCall = (c) => ({ code: c.code, pick: c.pick, name: c.name, opp: c.opp, oppName: c.opp_name, atHome: c.at_home, pct: c.pct, correct: c.correct, mine: c.mine, theirs: c.theirs, tipUtc: c.tip_utc });
+  const elRecord = (r) => ({ season: { right: r?.right ?? 0, wrong: r?.wrong ?? 0 }, since: r?.since ?? null });
+  const elBase = (series, date) => ({ key: `${series}:${date}`, path: "/euroleague/" });
+
+  Object.assign(plans, {
+    /** Tonight: the surest call open, every other game locked (the row holds no number of theirs). */
+    async eltonight(date) {
+      const n = await elNight(date, (b) => (b.open ? [b.open] : null));
+      if (!n.games.length) return { empty: `no EuroLeague game on ${date}` };
+      if (!n.row?.open) return { empty: `no EuroLeague number is open on ${date}` };
+      const o = n.row.open, firstTip = n.games[0].tipUtc;
+      return {
+        ...elBase("eltonight", date), expires: firstTip,
+        facts: {
+          round: n.row.round ?? null, ...elRecord(n.row.record),
+          games: n.row.games.map((g) => ({ code: g.code, home: g.home, away: g.away, tipUtc: g.tip_utc })),
+          open: { code: o.code, pick: o.pick, name: o.name, opp: o.opp, oppName: o.opp_name, atHome: o.at_home, pct: o.pct, tipUtc: o.tip_utc },
+        },
+        proof: { games: n.games, drawn: n.row.games.map((g) => g.code), rowAt: n.at, calls: n.calls, firstTip },
+      };
+    },
+    /** Last night: every graded call with its final, hits first, the whole record beside it. */
+    async elnight(date) {
+      const n = await elNight(date, (b) => b.night?.calls);
+      if (!n.games.length) return { empty: `no EuroLeague game on ${date}` };
+      const night = n.row?.night;
+      return {
+        ...elBase("elnight", date), expires: at(shift(date, 1), 20),
+        facts: night ? { round: n.row.round ?? null, ...elRecord(n.row.record), calls: night.calls.map(elCall), right: night.right, total: night.total } : null,
+        proof: { games: n.games, rowAt: n.at, calls: n.calls },
+      };
+    },
+    /** The morning a round is finished: all of its calls on one board, the rounds before it as counts. */
+    async elround(date) {
+      const n = await elNight(date, (b) => b.round_done?.calls);
+      if (!n.games.length) return { empty: `no EuroLeague game on ${date}` };
+      if (n.row?.night && !n.row.round_done) return { empty: `no EuroLeague round ended on ${date}` };
+      const done = n.row?.round_done;
+      return {
+        ...elBase("elround", date), expires: at(shift(date, 1), 20),
+        facts: done ? { round: done.round, ...elRecord(n.row.record), calls: done.calls.map(elCall), right: done.right, total: done.total, rounds: done.before } : null,
+        proof: { games: n.games, rowAt: n.at, calls: n.calls },
+      };
+    },
+  });
 
   /** One series' plan for a date; `extra` = the radar's input (moved). */
   async function plan(series, date, extra = {}) {
